@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>chessBattle</title>
+<!--@STYLE-->
+</head>
+<body>
+<div id="stage"></div>
+<div id="classic" class="classic" hidden></div>
+
+<div class="hud tl">
+  <button class="b ic" id="bMenu" type="button" aria-label="Menú (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+  <span class="brand">chessBattle</span>
+</div>
+<div class="hud tc" aria-live="polite"><b id="status">Cargando…</b><span id="sub"></span></div>
+<div class="hud tr" id="clocks" hidden>
+  <div class="clk" id="cW"><i class="dot a"></i><span>Ámbar</span><b id="clkW">0:00</b></div>
+  <div class="clk" id="cB"><i class="dot c"></i><span>Ceniza</span><b id="clkB">0:00</b></div>
+</div>
+
+<aside class="panel" id="panel">
+  <h2>Jugadas</h2>
+  <ol id="moves" class="moves"></ol>
+  <div class="acts">
+    <button class="b" id="bUndo" type="button" title="Deshacer (Z)">Deshacer</button>
+    <button class="b" id="bFlip" type="button" title="Voltear tablero (F)">Voltear</button>
+    <button class="b" id="b2d" type="button" title="Vista clásica (T)" aria-pressed="false">Vista 2D</button>
+    <button class="b" id="bSkip" type="button" title="Saltear escena (Espacio)">Saltear</button>
+    <button class="b" id="bCmd" type="button" title="Tomar o ceder el mando (C)">Tomar mando</button>
+  </div>
+</aside>
+
+<div class="hud bl" role="group" aria-label="Cámara">
+  <button class="b ic" id="bRotL" type="button" aria-label="Girar cámara a la izquierda (Q)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h9a5 5 0 0 1 0 10H9"/></svg></button>
+  <button class="b ic" id="bRotR" type="button" aria-label="Girar cámara a la derecha (E)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4"/><path d="M17 8H8a5 5 0 0 0 0 10h3"/></svg></button>
+  <button class="b ic" id="bZo" type="button" aria-label="Alejar (−)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+  <button class="b ic" id="bZi" type="button" aria-label="Acercar (+)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg></button>
+</div>
+
+<div class="modal" id="menu" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menuT">
+    <div class="mh"><h2 id="menuT">chessBattle</h2><button class="b" type="button" data-close="menu">Cerrar</button></div>
+    <section>
+      <h3>Nueva partida</h3>
+      <div class="opts" id="optMode"><button class="b" type="button" data-v="ai">Contra la IA</button><button class="b" type="button" data-v="local">Dos jugadores</button><button class="b" type="button" data-v="watch">Mirar IA vs IA</button></div>
+      <div class="opts" id="optSide"><button class="b" type="button" data-v="w">Jugar con Ámbar</button><button class="b" type="button" data-v="b">Jugar con Ceniza</button></div>
+      <div class="opts" id="optTc"><button class="b" type="button" data-v="0">Sin reloj</button><button class="b" type="button" data-v="180+2">3+2</button><button class="b" type="button" data-v="300+0">5+0</button><button class="b" type="button" data-v="600+0">10+0</button><button class="b" type="button" data-v="900+10">15+10</button></div>
+      <div class="opts"><button class="b pri" id="bStart" type="button">Empezar</button><button class="b" id="bResume" type="button" hidden>Continuar partida guardada</button></div>
+    </section>
+    <section>
+      <h3>Escenas de combate</h3>
+      <div class="opts" id="optSpeed"><button class="b" type="button" data-v="0.5">Lentas 0,5×</button><button class="b" type="button" data-v="1">Normales 1×</button><button class="b" type="button" data-v="2">Rápidas 2×</button></div>
+      <div class="opts" id="optCine"><button class="b" type="button" data-v="1">Cámara de combate</button><button class="b" type="button" data-v="0">Cámara fija</button></div>
+    </section>
+    <section>
+      <h3>Arena de ataques</h3>
+      <div class="opts" id="arena"><button class="b" type="button" data-a="p">Lancero</button><button class="b" type="button" data-a="n">Caballo</button><button class="b" type="button" data-a="b">Monje</button><button class="b" type="button" data-a="r">Torre</button><button class="b" type="button" data-a="q">Dama</button><button class="b" type="button" data-a="k">Rey</button></div>
+    </section>
+    <section>
+      <h3>Partida</h3>
+      <div class="opts"><button class="b" id="bPgn" type="button">Exportar o importar PGN</button></div>
+    </section>
+    <section>
+      <h3>Atajos</h3>
+      <dl class="keys">
+        <div><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Girar cámara</dd></div>
+        <div><dt><kbd>+</kbd> <kbd>−</kbd> / rueda</dt><dd>Zoom</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Voltear tablero</dd></div>
+        <div><dt><kbd>Z</kbd></dt><dd>Deshacer</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Vista clásica 2D</dd></div>
+        <div><dt><kbd>Espacio</kbd></dt><dd>Saltear escena</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Tomar o ceder el mando</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Menú / deseleccionar</dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+
+<div class="modal" id="promo" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="promoT">
+    <h2 id="promoT">Coronar como…</h2>
+    <div class="opts big"><button class="b" type="button" data-p="q"><span class="gl">♛</span>Dama</button><button class="b" type="button" data-p="r"><span class="gl">♜</span>Torre</button><button class="b" type="button" data-p="b"><span class="gl">♝</span>Monje</button><button class="b" type="button" data-p="n"><span class="gl">♞</span>Caballo</button></div>
+    <div class="opts"><button class="b" type="button" data-p="">Cancelar</button></div>
+  </div>
+</div>
+
+<div class="modal" id="over" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="overT">
+    <h2 id="overT">Fin de la partida</h2>
+    <p id="overTxt"></p>
+    <div class="opts"><button class="b pri" id="bRematch" type="button">Revancha</button><button class="b" type="button" data-close="over">Ver el tablero</button><button class="b" id="bOverMenu" type="button">Menú</button></div>
+  </div>
+</div>
+
+<div class="modal" id="pgn" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pgnT">
+    <div class="mh"><h2 id="pgnT">PGN</h2><button class="b" type="button" data-close="pgn">Cerrar</button></div>
+    <p class="hint">Copiá la partida actual o pegá un PGN para cargarlo. Una partida cargada queda en modo dos jugadores.</p>
+    <label for="pgnText" class="vh">Texto PGN</label>
+    <textarea id="pgnText" rows="10" spellcheck="false"></textarea>
+    <div class="opts"><button class="b" id="bCopyPgn" type="button">Copiar</button><button class="b pri" id="bLoadPgn" type="button">Cargar este PGN</button><span id="pgnMsg" class="hint" role="status"></span></div>
+  </div>
+</div>
+
+<div id="fatal" class="fatal" hidden>No se pudo iniciar el juego: este navegador no tiene WebGL disponible.</div>
+<script>window.addEventListener('error',function(){var f=document.getElementById('fatal');if(f&&!window.__booted)f.hidden=false});</script>
+<!--@SCRIPTS-->
+</body>
+</html>

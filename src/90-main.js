@@ -1,0 +1,59 @@
+// 90-main — loop, cámara, luces y arranque
+const wp = new T.Vector3();
+let lastT = performance.now(), time = 0, uiT = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = Math.min((now - lastT) / 1000, .05); lastT = now;
+  if (document.hidden) return;
+  time += raw;
+
+  // cámara: ángulo por pasos de 90°, zoom del usuario × zoom de combate, foco y temblor
+  CAM.ang += angDiff(CAM.ang, CAM.angT()) * (1 - Math.exp(-raw * 6));
+  const a = CAM.ang + (M.mode === 'watch' && !REDUCE && !UI.classic ? Math.sin(time * .15) * .1 : 0);
+  const kf = 1 - Math.exp(-raw * 3);
+  CAM.fc.lerp(CAM.focus, kf);
+  cam.zoom += (CAM.userZoom * CAM.combat - cam.zoom) * kf;
+  cam.updateProjectionMatrix();
+  const sh = CAM.shake;
+  cam.position.set(CAM.fc.x + Math.sin(a) * 14 + rnd(-sh, sh), 11 + rnd(-sh, sh), CAM.fc.z + Math.cos(a) * 14);
+  cam.lookAt(CAM.fc.x, -.75 + Math.min(.6, (cam.zoom - 1) * .5), CAM.fc.z);
+  CAM.shake *= Math.exp(-raw * 8);
+  focusL.position.set(CAM.fc.x + 1.2, 2.2, CAM.fc.z + 1.2);
+  focusL.intensity = Math.max(0, CAM.combat - 1) * .55;
+
+  stepTweens(raw);
+  updateFx(raw);
+
+  // fuego: hogueras y braseros de torres (pool fijo de 4 luces)
+  const fl = i => REDUCE ? 1 : .82 + .18 * Math.sin(time * 13 + i * 2.1) * Math.sin(time * 7.3 + i);
+  fires.forEach(([L, b, f], i) => { const k = fl(i); L.intensity = b * k; f.scale.y = .85 + .3 * k; });
+  let ri = 0;
+  for (const P of pieces) if (P.t === 'r' && ri < 4) {
+    const L = rookL[ri++], k = fl(ri + 3), fm = P.rig.flame;
+    fm.getWorldPosition(wp); L.position.set(wp.x, wp.y + .15, wp.z);
+    L.color.setHex(H[P.side].fire); L.intensity = 2 * k * (1 + P.rig.boost * .5);
+    fm.scale.set(1 + P.rig.boost, (.85 + .3 * k) * (1 + P.rig.boost), 1 + P.rig.boost);
+  }
+  for (; ri < 4; ri++) rookL[ri].intensity = 0;
+
+  const pul = 1 + .15 * Math.sin(time * 5);
+  MK.dots.forEach(d => d.scale.set(pul, 1, pul));
+  MK.check.material.opacity = .3 + .2 * Math.sin(time * 6);
+
+  tickClock(raw);
+  if ((uiT += raw) > .1) { uiT = 0; UI.clocks(); $('bSkip').disabled = !M.busy; }
+
+  R.render(S, cam);
+}
+
+fit();
+const ro = new ResizeObserver(fit); ro.observe(stage);
+applyCfg();
+{
+  const manual = QS.has('manual');
+  newGame(manual ? { mode: cfg.mode === 'watch' ? 'ai' : cfg.mode, human: cfg.side, tc: parseTc(cfg.tc) } : { mode: REDUCE ? 'ai' : 'watch' });
+}
+window.__booted = true;
+requestAnimationFrame(frame);
+next();
