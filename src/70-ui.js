@@ -1,7 +1,7 @@
 // 70-ui — HUD, lista de jugadas, reloj, selección, vista 2D, menú, modales e input
 const $ = id => document.getElementById(id);
 const GLY = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const cfg = Object.assign({ mode: 'ai', side: 'w', tc: '0', speed: 1, cine: 1, biome: 'rand', post: 2 }, store.get('cfg', {}));
+const cfg = Object.assign({ mode: 'ai', side: 'w', level: 3, tc: '0', speed: 1, cine: 1, biome: 'rand', post: 2 }, store.get('cfg', {}));
 
 const UI = {
   sel: null, legal: [], classic: store.get('classic', false),
@@ -14,6 +14,8 @@ const UI = {
     if (M.last) { placeMk(MK.last[0], M.last.from, .005); placeMk(MK.last[1], M.last.to, .005); }
     MK.check.visible = false;
     if (game.in_check()) for (const sq in board) { const P = board[sq]; if (P.t === 'k' && P.side === SIDE[game.turn()]) placeMk(MK.check, sq, .007); }
+    MK.hint.forEach(p => p.visible = false);
+    if (M.hint && M.hint.from) { placeMk(MK.hint[0], M.hint.from, .008); if (M.hint.to) placeMk(MK.hint[1], M.hint.to, .008); }
     this.status(); this.moves(); this.clocks(); this.buttons(); this.renderClassic();
   },
 
@@ -21,10 +23,17 @@ const UI = {
     const t = game.turn(), lastTxt = M.last ? ES(M.last.san) : '';
     const chk = game.in_check() && !M.over ? ' · jaque' : '';
     let a, b;
+    const hintTxt = M.hint && M.hint.from ? 'Pista: ' + (M.hint.san ? ES(M.hint.san) : M.hint.tip || 'mové la pieza marcada') : '';
+    if (M.mode === 'puzzle' && M.pz) {
+      const p = PUZZLES[M.pz.i];
+      a = 'Problema ' + (M.pz.i + 1) + '/' + PUZZLES.length + ' · ' + p.name;
+      b = M.over ? (M.pz.ok ? '¡Resuelto!' : M.over.txt) : hintTxt || (isHumanTurn() ? 'Mate en ' + M.pz.left + ' · juegan ' + NAME[t] : 'Responde ' + NAME[t] + '…');
+      this.setStatus(a, b); return;
+    }
     if (M.over) { a = M.over.winner ? 'Gana ' + NAME[M.over.winner] : 'Tablas'; b = M.over.txt; }
     else if (M.mode === 'watch') { a = 'Vigía · IA contra IA'; b = (lastTxt ? 'Última: ' + lastTxt : 'Empieza la partida') + chk + ' · C toma el mando'; }
-    else if (isHumanTurn()) { a = M.mode === 'local' ? 'Juega ' + NAME[t] : 'Tu turno'; b = this.sel ? 'Elegí el destino' : (lastTxt ? 'Última: ' + lastTxt : 'Tocá una pieza tuya') + chk; }
-    else { a = 'Piensa ' + NAME[t]; b = (lastTxt ? 'Última: ' + lastTxt : '') + chk; }
+    else if (isHumanTurn()) { a = M.mode === 'local' ? 'Juega ' + NAME[t] : 'Tu turno'; b = hintTxt || (this.sel ? 'Elegí el destino' : (lastTxt ? 'Última: ' + lastTxt : 'Tocá una pieza tuya') + chk); }
+    else { a = 'Piensa ' + NAME[t] + (M.mode === 'ai' ? ' · ' + AI_LEVELS[M.level].name : ''); b = (lastTxt ? 'Última: ' + lastTxt : '') + chk; }
     this.setStatus(a, b);
   },
 
@@ -47,7 +56,10 @@ const UI = {
   },
 
   buttons() {
-    $('bUndo').disabled = M.mode === 'watch' || !game.history().length;
+    $('bUndo').disabled = M.mode === 'watch' || M.mode === 'puzzle' || !game.history().length;
+    $('bHint').disabled = !isHumanTurn() || M.busy;
+    $('bCmd').hidden = M.mode === 'puzzle';
+    $('pzbar').hidden = M.mode !== 'puzzle';
     $('bSkip').disabled = !M.busy;
     $('b2d').setAttribute('aria-pressed', String(this.classic));
     $('bCmd').textContent = M.mode === 'watch' ? 'Tomar mando' : 'Ceder mando';
@@ -87,11 +99,11 @@ const UI = {
     if (!isHumanTurn() || M.busy) return;
     const cand = this.sel ? this.legal.filter(x => x.to === sq) : [];
     if (cand.length) {
-      const from = cand[0].from;
+      const from = cand[0].from, go = M.mode === 'puzzle' ? puzzleTry : humanMove;
       this.clearSel();
       SFX.move();
-      if (cand.some(x => x.promotion)) askPromo().then(p => { if (p) humanMove({ from, to: sq, promotion: p }); else this.refresh(); });
-      else humanMove(cand[0]);
+      if (cand.some(x => x.promotion)) askPromo().then(p => { if (p) go({ from, to: sq, promotion: p }); else this.refresh(); });
+      else go(cand[0]);
       return;
     }
     const pc = game.get(sq);
@@ -99,9 +111,18 @@ const UI = {
     else { if (this.sel) SFX.deselect(); this.clearSel(); this.status(); }
   },
 
+  flashSq(sq) { placeMk(MK.bad, sq, .009); MK.bad.material.opacity = .7; },
+
   gameOver(oc) {
     this.refresh();
     if (M.mode === 'watch') return;
+    if (M.mode === 'puzzle') {
+      $('overT').textContent = M.pz.ok ? '¡Resuelto!' : 'No era por ahí';
+      $('overTxt').textContent = M.pz.ok ? PUZZLES[M.pz.i].name + ' · mate en ' + PUZZLES[M.pz.i].n + (M.pz.errors ? ' · ' + M.pz.errors + (M.pz.errors > 1 ? ' errores' : ' error') : ' · sin errores') + (M.pz.hints ? ' · con pista' : '') + ' · ' + pzSolved().length + '/' + PUZZLES.length + ' resueltos' : oc.txt;
+      $('bRematch').textContent = M.pz.ok ? 'Siguiente problema' : 'Reintentar';
+      openModal('over'); return;
+    }
+    $('bRematch').textContent = 'Revancha';
     let t = oc.winner ? 'Gana ' + NAME[oc.winner] : 'Tablas';
     if (M.mode === 'ai' && oc.winner) t = oc.winner === M.human ? 'Ganaste' : 'Perdiste';
     $('overT').textContent = t;
@@ -148,24 +169,36 @@ function bindOpts(id, key, after) {
   btns.forEach(b => b.addEventListener('click', () => { cfg[key] = isNaN(+b.dataset.v) || key === 'tc' ? b.dataset.v : +b.dataset.v; store.set('cfg', cfg); paint(); if (after) after(); }));
   paint();
 }
-const applyCfg = () => { setPost(cfg.post); Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
-bindOpts('optMode', 'mode', applyCfg); bindOpts('optSide', 'side'); bindOpts('optTc', 'tc');
+const applyCfg = () => { $('optLevel').style.display = cfg.mode === 'ai' ? '' : 'none'; setPost(cfg.post); Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
+bindOpts('optMode', 'mode', applyCfg); bindOpts('optSide', 'side'); bindOpts('optLevel', 'level'); bindOpts('optTc', 'tc');
 bindOpts('optBiome', 'biome'); bindOpts('optPost', 'post', applyCfg);
 bindOpts('optSpeed', 'speed', applyCfg); bindOpts('optCine', 'cine', applyCfg);
 cfg.snd = store.get('sound', true) ? 1 : 0;
 bindOpts('optSnd', 'snd', () => setSound(!!cfg.snd));
 const toggleSound = () => { setSound(!AU.on); cfg.snd = AU.on ? 1 : 0; store.set('cfg', cfg); $('optSnd').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(cfg.snd)))); UI.setStatus(AU.on ? 'Sonido activado' : 'Silencio', ''); setTimeout(() => UI.status(), 1200); };
 
-function openMenu() { $('bResume').hidden = !store.get('save', null); openModal('menu'); }
+function renderPuzzleMenu() {
+  const s = pzSolved();
+  $('pzProg').textContent = s.length + ' de ' + PUZZLES.length + ' resueltos';
+  $('pzList').innerHTML = PUZZLES.map((p, i) => '<button class="b pz' + (s.includes(i) ? ' ok' : '') + '" type="button" data-pz="' + i + '" title="' + p.name + '">' + (i + 1) + '<small>mate ' + p.n + '</small></button>').join('');
+}
+function openMenu() { $('bResume').hidden = !store.get('save', null); renderPuzzleMenu(); openModal('menu'); }
+$('pzList').addEventListener('click', e => { const b = e.target.closest('[data-pz]'); if (b) { closeModal('menu'); startPuzzle(+b.dataset.pz); } });
+$('bPuzzles').addEventListener('click', () => { closeModal('menu'); M.pz = null; nextPuzzle(); });
+$('pzPrev').addEventListener('click', () => M.pz && startPuzzle(M.pz.i - 1));
+$('pzRetry').addEventListener('click', () => M.pz && startPuzzle(M.pz.i));
+$('pzNext').addEventListener('click', () => M.pz && startPuzzle(M.pz.i + 1));
+$('pzExit').addEventListener('click', () => request(async () => newGame({ mode: 'watch', biome: BIOME })));
+$('bHint').addEventListener('click', hint);
 $('bMenu').addEventListener('click', openMenu);
-$('bStart').addEventListener('click', () => { closeModal('menu'); request(async () => newGame({ mode: cfg.mode, human: cfg.side, tc: parseTc(cfg.tc) })); });
+$('bStart').addEventListener('click', () => { closeModal('menu'); request(async () => newGame({ mode: cfg.mode, human: cfg.side, level: cfg.level, tc: parseTc(cfg.tc) })); });
 $('bResume').addEventListener('click', () => {
   const sv = store.get('save', null); if (!sv) return;
   closeModal('menu');
-  request(async () => { newGame({ mode: sv.mode, human: sv.human, tc: null, biome: sv.biome }); game.load_pgn(sv.pgn, { sloppy: true }); rebuild(); });
+  request(async () => { newGame({ mode: sv.mode, human: sv.human, level: sv.level || 3, tc: null, biome: sv.biome }); game.load_pgn(sv.pgn, { sloppy: true }); rebuild(); });
 });
 $('arena').querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => { closeModal('menu'); request(() => arena(b.dataset.a)); }));
-$('bRematch').addEventListener('click', () => { closeModal('over'); request(async () => newGame({ mode: M.mode, human: M.human, tc: M.tc, biome: BIOME })); });
+$('bRematch').addEventListener('click', () => { closeModal('over'); if (M.mode === 'puzzle') { if (M.pz.ok) nextPuzzle(); else startPuzzle(M.pz.i); return; } request(async () => newGame({ mode: M.mode, human: M.human, tc: M.tc, biome: BIOME })); });
 $('bOverMenu').addEventListener('click', () => { closeModal('over'); openMenu(); });
 
 // ---- PGN
@@ -207,7 +240,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'q') rotate(-1); else if (k === 'e') rotate(1);
   else if (k === 'f') rotate(2); else if (k === 'z') undo();
-  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand(); else if (k === 'm') toggleSound();
+  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand(); else if (k === 'm') toggleSound(); else if (k === 'h') hint();
   else if (k === '+' || k === '=') zoom(1.15); else if (k === '-') zoom(1 / 1.15);
   else if (k === ' ') { e.preventDefault(); skip(); }
   else return;

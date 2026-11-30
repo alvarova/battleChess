@@ -111,7 +111,7 @@ th,td{padding:8px 4px}
 <header class="band wrap">
   <h1>battleChess</h1>
   <p class="lede">Ajedrez reglamentario sobre una <b>maqueta isométrica nocturna</b> al estilo Cinderwatch. Las piezas son personas articuladas que caminan por el tablero, el caballo es un caballo de guerra y las torres son torres de asedio con brasero. Cada captura es una pequeña escena de combate, distinta según quién ataque.</p>
-  <p class="meta">Documento de diseño v0.3 · ALTTAB · 29/11/2026 · fases 0 a 3 terminadas · repo <a href="https://github.com/alvarova/battleChess">alvarova/battleChess</a></p>
+  <p class="meta">Documento de diseño v0.3 · ALTTAB · 29/11/2026 · fases 0 a 4 terminadas · repo <a href="https://github.com/alvarova/battleChess">alvarova/battleChess</a></p>
 </header>
 
 <div class="stage" id="stage" aria-label="Prototipo jugable del tablero isométrico">
@@ -235,19 +235,20 @@ th,td{padding:8px 4px}
 │  ├─ 52-moves.js      caminar, galopar, rodar
 │  ├─ 53-combat.js     6 ataques, defensas, caídas
 │  ├─ 60-rules.js      chess.js, notación, resultado
-│  ├─ 61-ai.js         IA
-│  ├─ 62-match.js      modos, reloj, deshacer, arena
+│  ├─ 61-ai.js         motor alfa-beta en worker
+│  ├─ 62-match.js      modos, reloj, IA, deshacer, arena
+│  ├─ 63-puzzles.js    problemas de mate
 │  ├─ 70-ui.js         HUD, selección, 2D, menú, PGN
 │  ├─ 80-audio.js      sonido sintetizado
 │  └─ 90-main.js       loop y arranque
-├─ tools/build.py, smoke.js
+├─ tools/build.py, smoke.js, engine-test.js
 ├─ docs/propuesta.html
 └─ vendor/three.min.js, chess.js + licencias</pre></div>
   </div>
 </div></section>
 
 <section class="band" id="plan"><div class="wrap">
-  <h2>Plan y estado: fases 0 a 3 terminadas, sigue la IA</h2>
+  <h2>Plan y estado: fases 0 a 4 terminadas, sigue el pulido</h2>
   <div class="axis"><span></span><div><span>Sem 0</span><span>5</span><span>10</span></div></div>
   <div class="gantt" id="gantt"></div>
 </div></section>
@@ -299,7 +300,7 @@ const atk=[
 $('atk').innerHTML=atk.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i==4?' class="n"':'')+'>'+c+'</td>').join('')+'</tr>').join('');
 const biomes=[['Paso de Ceniza','otoño seco, árboles muertos'],['Hielo Alto','nieve, luz azul'],['Ciénaga','niebla, luciérnagas'],['Ascuas','grietas de lava, ceniza'],['Meseta del Ocaso','roca roja, viento']];
 $('biomes').innerHTML=biomes.map(b=>'<span class="pill"><b style="color:var(--ink)">'+b[0]+'</b> · '+b[1]+'</span>').join('');
-const plan=[['F0 Prototipo','diorama, rig, 6 ataques',0,1.5,'d'],['F1 Reglas e interfaz','modos, reloj, deshacer, 2D, PGN',1.5,1.5,'d'],['F2 Rig final y sonido','articulaciones, vestuario, defensas, audio',3,2,'d'],['F3 Post y territorios','tilt-shift, dither, 5 biomas, clima',5,1.5,'d'],['F4 IA y problemas','alfa-beta en worker, 5 niveles, mates',6.5,2,'n'],['F5 Pulido','rendimiento móvil, ajustes de juego',8.5,1.5]];
+const plan=[['F0 Prototipo','diorama, rig, 6 ataques',0,1.5,'d'],['F1 Reglas e interfaz','modos, reloj, deshacer, 2D, PGN',1.5,1.5,'d'],['F2 Rig final y sonido','articulaciones, vestuario, defensas, audio',3,2,'d'],['F3 Post y territorios','tilt-shift, dither, 5 biomas, clima',5,1.5,'d'],['F4 IA y problemas','motor propio en worker, 5 niveles, 17 mates',6.5,2,'d'],['F5 Pulido','rendimiento móvil, ajustes de juego',8.5,1.5,'n']];
 $('gantt').innerHTML=plan.map(p=>{const l=p[2]*10,w=p[3]*10;const lp=l+w>80?'right:'+(100-l+1)+'%':'left:'+(l+w+1)+'%';return '<div class="g"><div><b>'+p[0]+'</b><small>'+p[1]+'</small></div><div class="bar"><i class="'+(p[4]=='n'?'cur':p[4]=='d'?'':'todo')+'" style="left:'+l+'%;width:'+w+'%"></i><em style="'+lp+'">'+(p[4]=='d'?'hecha':p[4]=='n'?'sigue':p[3]+' sem')+'</em></div></div>'}).join('');
 const risks=[['Lancero, monje, dama y rey son todos personas y pueden confundirse','Altura escalonada, objeto distintivo y prueba de lectura en capturas en blanco y negro'],['Las escenas de captura cansan en partidas largas','Duración regulable, salto con Espacio y recorte automático en blitz'],['32 figuras articuladas pesan en celulares','Geometrías y materiales compartidos, instancing, 8 luces fijas, media resolución'],['Las animaciones tapan jugadas importantes','Durante la escena el HUD muestra la jugada en notación y queda resaltada la casilla'],['Licencia del motor de IA','Alfa-beta propio para mantener MIT']];
 $('risks').innerHTML=risks.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');

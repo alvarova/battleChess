@@ -1,9 +1,13 @@
-// 62-match — modos, turnos, reloj, deshacer y orquestación de animaciones
-// mode: 'watch' (IA vs IA), 'ai' (humano vs IA), 'local' (dos jugadores)
-const M = { mode: 'watch', human: 'w', busy: false, pending: null, over: null, flag: null, tc: null, clk: { w: 0, b: 0 }, last: null };
+// 62-match — modos, turnos, reloj, IA, problemas, deshacer y orquestación de animaciones
+// mode: 'watch' (IA vs IA), 'ai' (humano vs IA), 'local' (dos jugadores), 'puzzle' (problemas de mate)
+const M = {
+  mode: 'watch', human: 'w', level: 3, busy: false, thinking: false, pending: null, over: null, flag: null,
+  tc: null, clk: { w: 0, b: 0 }, last: null, startFen: null, gen: 0, pz: null, hint: null
+};
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const parseTc = v => { if (!v || v === '0') return null; const [b, i] = v.split('+').map(Number); return { base: b, inc: i || 0, key: v }; };
-const isHumanTurn = () => !M.over && (M.mode === 'local' || (M.mode === 'ai' && game.turn() === M.human));
+const isHumanTurn = () => !M.over && (M.mode === 'local' || ((M.mode === 'ai' || M.mode === 'puzzle') && game.turn() === M.human));
 
 function rebuild() {
   clearPieces();
@@ -23,23 +27,29 @@ function pickBiome(o) {
 }
 
 function newGame(o = {}) {
-  game.reset(); setHeaders();
+  M.gen++;
+  if (o.fen) game.load(o.fen); else game.reset();
+  M.startFen = game.fen();
+  setHeaders();
+  if (o.fen) { game.header('SetUp', '1', 'FEN', o.fen); }
   const bio = pickBiome(o);
   if (bio !== BIOME) applyBiome(bio);
   game.header('Site', BIOMES[bio].name);
   if (o.mode) M.mode = o.mode;
   if (o.human) M.human = o.human;
-  M.tc = M.mode === 'watch' ? null : (o.tc !== undefined ? o.tc : M.tc);
+  if (o.level) M.level = o.level;
+  M.pz = o.pz || null;
+  M.tc = M.mode === 'watch' || M.mode === 'puzzle' ? null : (o.tc !== undefined ? o.tc : M.tc);
   M.clk = { w: M.tc ? M.tc.base * 1000 : 0, b: M.tc ? M.tc.base * 1000 : 0 };
-  M.over = null; M.flag = null;
-  CAM.steps = M.mode === 'ai' && M.human === 'b' ? 2 : 0;
+  M.over = null; M.flag = null; M.hint = null;
+  CAM.steps = (M.mode === 'ai' || M.mode === 'puzzle') && M.human === 'b' ? 2 : 0;
   rebuild(); save();
 }
 
-function save() { if (M.mode !== 'watch') store.set('save', { pgn: game.pgn(), mode: M.mode, human: M.human, biome: BIOME }); }
+function save() { if (M.mode !== 'watch' && M.mode !== 'puzzle') store.set('save', { pgn: game.pgn(), mode: M.mode, human: M.human, level: M.level, biome: BIOME }); }
 
 async function animateMove(res) {
-  M.last = res;
+  M.last = res; M.hint = null;
   const P = board[res.from];
   let vsq = res.to;
   if (res.flags.includes('e')) vsq = res.to[0] + res.from[1];
@@ -67,6 +77,7 @@ async function playMove(mv) {
   const res = game.move({ from: mv.from, to: mv.to, promotion: mv.promotion || 'q' });
   if (!res) return;
   if (M.tc && game.history().length > 2) M.clk[res.color] += M.tc.inc * 1000;
+  if (M.mode === 'puzzle' && res.color === M.human) M.pz.left--;
   save();
   await animateMove(res);
 }
@@ -77,20 +88,41 @@ function humanMove(mv) {
   playMove(mv).then(() => { M.busy = false; next(); });
 }
 
+// configuración de búsqueda según el modo; con reloj, la IA no gasta más de ~1/30 de su tiempo
+function aiConfig() {
+  if (M.mode === 'watch') return AI_WATCH;
+  if (M.mode === 'puzzle') return { time: 500, depth: 64, noise: 0 };
+  const c = Object.assign({}, AI_LEVELS[M.level]);
+  if (M.tc) c.time = Math.max(120, Math.min(c.time, M.clk[game.turn()] / 30));
+  return c;
+}
+
 async function next() {
   if (M.busy) return;
   if (M.pending) { const f = M.pending; M.pending = null; M.busy = true; try { await f(); } finally { M.busy = false; } return next(); }
-  if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); if (!oc.winner) SFX.draw(); else SFX.end(M.mode !== 'ai' || oc.winner === M.human); UI.gameOver(oc); } }
+  if (!M.over) {
+    const oc = outcome();
+    if (oc) {
+      M.over = oc; game.header('Result', oc.res); save();
+      if (M.mode === 'puzzle') puzzleDone(oc);
+      else if (!oc.winner) SFX.draw(); else SFX.end(M.mode !== 'ai' || oc.winner === M.human);
+      UI.gameOver(oc);
+    }
+  }
   if (M.over) {
     if (M.mode === 'watch') { M.busy = true; await wait(4); M.busy = false; if (M.mode === 'watch' && M.over) newGame({ mode: 'watch', biome: null }); return next(); }
     return;
   }
   if (M.mode === 'watch' && game.history().length >= 200) { newGame({ mode: 'watch' }); return next(); }
-  if (M.mode === 'watch' || (M.mode === 'ai' && game.turn() !== M.human)) {
-    M.busy = true; UI.refresh();
-    await wait(M.mode === 'watch' ? .45 : .35);
-    if (M.pending || M.over || isHumanTurn()) { M.busy = false; return next(); }
-    await playMove(pickMove());
+  if (M.mode === 'watch' || ((M.mode === 'ai' || M.mode === 'puzzle') && game.turn() !== M.human)) {
+    M.busy = true;
+    const gen = M.gen;
+    await wait(M.mode === 'watch' ? .2 : .3);
+    if (M.pending || M.over || isHumanTurn() || gen !== M.gen) { M.busy = false; return next(); }
+    M.thinking = true; UI.refresh();
+    const mv = await aiMove(aiConfig());
+    M.thinking = false;
+    if (mv && gen === M.gen && !M.pending && !M.over) await playMove(mv);
     M.busy = false;
     return next();
   }
@@ -100,24 +132,45 @@ async function next() {
 function request(f) { M.pending = f; UI.clearSel(); next(); }
 
 function undo() {
-  if (M.busy || M.mode === 'watch' || !game.history().length) return;
+  if (M.busy || M.mode === 'watch' || M.mode === 'puzzle' || !game.history().length) return;
+  M.gen++;
   game.undo();
   if (M.mode === 'ai' && game.turn() !== M.human && game.history().length) game.undo();
-  M.over = null; M.flag = null; game.header('Result', '*');
+  M.over = null; M.flag = null; M.hint = null; game.header('Result', '*');
   rebuild(); save(); next();
 }
 
 function takeCommand() { // C: tomar o ceder el mando
+  if (M.mode === 'puzzle') return;
   if (M.mode === 'watch') { M.mode = 'ai'; M.human = game.turn(); M.tc = null; CAM.steps = M.human === 'b' ? 2 : 0; }
   else M.mode = 'watch';
+  M.gen++; M.hint = null;
   UI.refresh(); next();
 }
 
 function tickClock(raw) {
-  if (!M.tc || M.mode === 'watch' || M.over || M.busy || game.history().length < 2) return;
+  if (!M.tc || M.mode === 'watch' || M.over || (M.busy && !M.thinking) || game.history().length < 2) return;
   const t = game.turn();
   M.clk[t] -= raw * 1000;
-  if (M.clk[t] <= 0) { M.clk[t] = 0; M.flag = t; next(); }
+  if (M.clk[t] <= 0) { M.clk[t] = 0; M.flag = t; if (!M.busy) next(); }
+}
+
+// pista: la mejor jugada según el motor (en problemas, la casilla de la pieza que da el mate)
+async function hint() {
+  if (!isHumanTurn() || M.busy || M.hint === 'busy') return;
+  M.hint = 'busy'; UI.setStatus('Pensando una pista…', '');
+  const gen = M.gen;
+  if (M.mode === 'puzzle') {
+    const list = await puzzleMates();
+    if (gen !== M.gen) return;
+    M.pz.hints++;
+    M.hint = list.length ? { from: list[0].slice(0, 2), tip: PUZZLES[M.pz.i].tip } : null;
+  } else {
+    const mv = await aiMove(AI_HINT);
+    if (gen !== M.gen) return;
+    M.hint = mv ? { from: mv.from, to: mv.to, san: game.moves({ verbose: true }).find(x => x.from === mv.from && x.to === mv.to)?.san } : null;
+  }
+  UI.refresh();
 }
 
 async function arena(t) {

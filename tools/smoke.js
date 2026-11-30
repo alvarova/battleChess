@@ -30,8 +30,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('contra IA:', await status(), '·', await pg.$eval('#moves', e => e.textContent));
   await pg.screenshot({ path: 'shots/contra-ia.png' });
 
+  // IA en worker, pista y un problema de mate
+  console.log('worker:', await pg.evaluate(() => !!AI.w));
+  await pg.keyboard.press('h'); await sleep(2500);
+  console.log('pista:', await pg.$eval('#sub', e => e.textContent));
+  await pg.evaluate(() => startPuzzle(0)); await sleep(2500);
+  await pg.evaluate(() => { UI.clickSq('d1'); UI.clickSq('d8'); }); await sleep(7000);
+  console.log('problema:', await pg.$eval('#overT', e => e.textContent));
+  await pg.evaluate(() => closeModal('over')); await sleep(300);
   for (const a of ['p', 'n', 'b', 'r', 'q', 'k']) {
-    await pg.keyboard.press('Escape'); await sleep(200);
+    await pg.evaluate(() => openMenu()); await sleep(300);
     await pg.click('[data-a=' + a + ']'); await sleep(2700);
     await pg.screenshot({ path: 'shots/arena-' + a + '.png' });
     await sleep(5500);

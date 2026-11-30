@@ -28,9 +28,17 @@
     <button class="b" id="bFlip" type="button" title="Voltear tablero (F)">Voltear</button>
     <button class="b" id="b2d" type="button" title="Vista clásica (T)" aria-pressed="false">Vista 2D</button>
     <button class="b" id="bSkip" type="button" title="Saltear escena (Espacio)">Saltear</button>
+    <button class="b" id="bHint" type="button" title="Pista (H)">Pista</button>
     <button class="b" id="bCmd" type="button" title="Tomar o ceder el mando (C)">Tomar mando</button>
   </div>
 </aside>
+
+<div class="hud bc" id="pzbar" role="group" aria-label="Problemas" hidden>
+  <button class="b" id="pzPrev" type="button">Anterior</button>
+  <button class="b" id="pzRetry" type="button">Reintentar</button>
+  <button class="b" id="pzNext" type="button">Siguiente</button>
+  <button class="b" id="pzExit" type="button">Salir</button>
+</div>
 
 <div class="hud bl" role="group" aria-label="Cámara">
   <button class="b ic" id="bRotL" type="button" aria-label="Girar cámara a la izquierda (Q)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h9a5 5 0 0 1 0 10H9"/></svg></button>
@@ -45,9 +53,16 @@
     <section>
       <h3>Nueva partida</h3>
       <div class="opts" id="optMode"><button class="b" type="button" data-v="ai">Contra la IA</button><button class="b" type="button" data-v="local">Dos jugadores</button><button class="b" type="button" data-v="watch">Mirar IA vs IA</button></div>
+      <div class="opts" id="optLevel"><button class="b" type="button" data-v="1">Recluta</button><button class="b" type="button" data-v="2">Escudero</button><button class="b" type="button" data-v="3">Caballero</button><button class="b" type="button" data-v="4">Capitán</button><button class="b" type="button" data-v="5">Señor de la guerra</button></div>
       <div class="opts" id="optSide"><button class="b" type="button" data-v="w">Jugar con Ámbar</button><button class="b" type="button" data-v="b">Jugar con Ceniza</button></div>
       <div class="opts" id="optTc"><button class="b" type="button" data-v="0">Sin reloj</button><button class="b" type="button" data-v="180+2">3+2</button><button class="b" type="button" data-v="300+0">5+0</button><button class="b" type="button" data-v="600+0">10+0</button><button class="b" type="button" data-v="900+10">15+10</button></div>
       <div class="opts"><button class="b pri" id="bStart" type="button">Empezar</button><button class="b" id="bResume" type="button" hidden>Continuar partida guardada</button></div>
+    </section>
+    <section>
+      <h3>Problemas de mate</h3>
+      <p class="hint" id="pzProg"></p>
+      <div class="opts pzs" id="pzList"></div>
+      <div class="opts"><button class="b pri" id="bPuzzles" type="button">Resolver el siguiente</button></div>
     </section>
     <section>
       <h3>Territorio</h3>
@@ -83,6 +98,7 @@
         <div><dt><kbd>Espacio</kbd></dt><dd>Saltear escena</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Tomar o ceder el mando</dd></div>
         <div><dt><kbd>M</kbd></dt><dd>Sonido / silencio</dd></div>
+        <div><dt><kbd>H</kbd></dt><dd>Pista</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Menú / deseleccionar</dd></div>
       </dl>
     </section>

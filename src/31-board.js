@@ -111,6 +111,8 @@ const MK = {
   last: [mkPlane(0xff8a3d, .26), mkPlane(0xff8a3d, .26)],
   sel: mkPlane(0xffc070, .55),
   check: mkPlane(0xff3b2a, .45),
+  bad: mkPlane(0xff3b2a, .7),
+  hint: [mkPlane(0x6ad0ff, .55), mkPlane(0x6ad0ff, .35)],
   dots: [...Array(28)].map(() => { const d = new T.Mesh(Cy(.13, .13, .02, 16), new T.MeshBasicMaterial({ color: 0xffa04d })); d.visible = false; S.add(d); return d; }),
   rings: [...Array(10)].map(() => { const d = new T.Mesh(new T.RingGeometry(.34, .44, 24), new T.MeshBasicMaterial({ color: 0xff3b2a, side: T.DoubleSide })); d.rotation.x = -PI / 2; d.visible = false; S.add(d); return d; })
 };

@@ -43,6 +43,8 @@ function frame(now) {
   const pul = 1 + .15 * Math.sin(time * 5);
   MK.dots.forEach(d => d.scale.set(pul, 1, pul));
   MK.check.material.opacity = .3 + .2 * Math.sin(time * 6);
+  if (MK.bad.visible) { MK.bad.material.opacity -= raw * .9; if (MK.bad.material.opacity <= 0) MK.bad.visible = false; }
+  if (MK.hint[0].visible) MK.hint[0].material.opacity = .4 + .2 * Math.sin(time * 4);
 
   tickClock(raw);
   if ((uiT += raw) > .1) { uiT = 0; UI.clocks(); $('bSkip').disabled = !M.busy; }
