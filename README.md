@@ -20,7 +20,7 @@ Abrí `index.html` en el navegador. Arranca en modo **Vigía** (IA contra IA); `
 | `M` | Sonido / silencio |
 | `Esc` | Menú / deseleccionar |
 
-Parámetros por URL: `?manual` (empieza jugando en vez de mirar), `?seed=123` (decorado reproducible), `?noscale` (render a resolución completa).
+Parámetros por URL: `?manual` (empieza jugando en vez de mirar), `?biome=hielo` (territorio: `ceniza`, `hielo`, `cienaga`, `ascuas`, `ocaso`), `?seed=123` (decorado reproducible), `?noscale` (render a resolución completa), `?nopost` (sin post-proceso), `?noweather` (sin clima).
 
 ## Desarrollo
 
@@ -45,8 +45,11 @@ src/
   style.css      estilos
   00-util.js     constantes, azar con semilla, easing, tweens, storage
   10-gfx.js      renderer, escena, cámara, cachés, encuadre
-  31-board.js    diorama, casillas, coordenadas, luces, marcadores
+  20-post.js     post-proceso: tilt-shift por profundidad, brillo, ACES, dithering, grano, viñeta
+  30-biome.js    los cinco territorios: paleta, luz, niebla, cielo, decorado y clima
+  31-board.js    diorama, casillas, coordenadas, decorado por territorio, luces, marcadores
   40-fx.js       partículas, destellos, proyectiles
+  41-weather.js  clima: ceniza, nieve, luciérnagas, brasas, polvo
   50-rig.js      humanoide (rodillas y codos), caballo, torre rodante, reposo vivo
   51-cast.js     casas, escalas, alta/baja de piezas
   52-moves.js    girar, caminar, galopar, rodar
@@ -72,9 +75,9 @@ Se usa three.js r149 porque es la última versión con build UMD, que se puede i
 - [x] F0 · Prototipo: diorama, rig articulado, 6 coreografías de ataque
 - [x] F1 · Reglas e interfaz: modos (contra IA, dos jugadores, Vigía), bando, reloj con incremento, deshacer, cámara 4 ángulos + zoom, voltear, vista 2D, saltear escena, coronación con elección, enroque y al paso animados, PGN, fin de partida, guardado local
 - [x] F2 · Rig final: rodillas y codos, vestuario por pieza (tabardo, capucha, coraza, hombreras, capas con vuelo), caballo con patas de dos segmentos, torre con ruedas y estandarte, reposo vivo, gesto defensivo de la víctima, armas que caen, caballo que cae de costado, torre que se derrumba en bloques, audio 100% sintetizado (pasos, cascos, rodado, golpes, metal, orbe, fuego, explosión, derrumbe, UI, jaque)
-- [ ] F3 · Post-proceso: dithering, tilt-shift, clima
+- [x] F3 · Post-proceso en un pase (tilt-shift por profundidad con foco en la pieza elegida o el combate, brillo del fuego, ACES, dithering Bayer, grano, viñeta, cielo en degradé) con niveles completo/suave/apagado; cinco territorios (Paso de Ceniza, Hielo Alto, Ciénaga, Ascuas, Meseta del Ocaso) con paleta, luz, niebla, decorado y clima propios
 - [ ] F4 · IA alfa-beta en Web Worker con niveles, problemas
-- [ ] F5 · Territorios, pulido
+- [ ] F5 · Pulido, problemas de mate, rendimiento en móviles
 
 ## Licencia
 

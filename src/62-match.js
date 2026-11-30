@@ -14,8 +14,19 @@ function rebuild() {
   UI.refresh();
 }
 
+// territorio: el pedido, el de la configuración, o uno distinto al actual al azar
+function pickBiome(o) {
+  const want = o.biome || (!BIOME && QS.get('biome')) || (cfg.biome !== 'rand' && o.mode !== 'watch' ? cfg.biome : null);
+  if (want && BIOMES[want]) return want;
+  const opts = BIOME_IDS.filter(b => b !== BIOME);
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+
 function newGame(o = {}) {
   game.reset(); setHeaders();
+  const bio = pickBiome(o);
+  if (bio !== BIOME) applyBiome(bio);
+  game.header('Site', BIOMES[bio].name);
   if (o.mode) M.mode = o.mode;
   if (o.human) M.human = o.human;
   M.tc = M.mode === 'watch' ? null : (o.tc !== undefined ? o.tc : M.tc);
@@ -25,7 +36,7 @@ function newGame(o = {}) {
   rebuild(); save();
 }
 
-function save() { if (M.mode !== 'watch') store.set('save', { pgn: game.pgn(), mode: M.mode, human: M.human }); }
+function save() { if (M.mode !== 'watch') store.set('save', { pgn: game.pgn(), mode: M.mode, human: M.human, biome: BIOME }); }
 
 async function animateMove(res) {
   M.last = res;
@@ -71,7 +82,7 @@ async function next() {
   if (M.pending) { const f = M.pending; M.pending = null; M.busy = true; try { await f(); } finally { M.busy = false; } return next(); }
   if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); if (!oc.winner) SFX.draw(); else SFX.end(M.mode !== 'ai' || oc.winner === M.human); UI.gameOver(oc); } }
   if (M.over) {
-    if (M.mode === 'watch') { M.busy = true; await wait(4); M.busy = false; if (M.mode === 'watch' && M.over) newGame({ mode: 'watch' }); return next(); }
+    if (M.mode === 'watch') { M.busy = true; await wait(4); M.busy = false; if (M.mode === 'watch' && M.over) newGame({ mode: 'watch', biome: null }); return next(); }
     return;
   }
   if (M.mode === 'watch' && game.history().length >= 200) { newGame({ mode: 'watch' }); return next(); }

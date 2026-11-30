@@ -25,6 +25,7 @@ function frame(now) {
   stepTweens(raw);
   updateFx(raw);
   auTick(raw);
+  updateWeather(raw * (Tw.skip ? 1 : Tw.speed), time);
   for (const P of pieces) idle(P, time);
 
   // fuego: hogueras y braseros de torres (pool fijo de 4 luces)
@@ -46,7 +47,7 @@ function frame(now) {
   tickClock(raw);
   if ((uiT += raw) > .1) { uiT = 0; UI.clocks(); $('bSkip').disabled = !M.busy; }
 
-  R.render(S, cam);
+  renderFrame(time);
 }
 
 fit();

@@ -12,7 +12,7 @@
 
 <div class="hud tl">
   <button class="b ic" id="bMenu" type="button" aria-label="Menú (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
-  <span class="brand">chessBattle</span>
+  <span class="brand">chessBattle<small id="biome"></small></span>
 </div>
 <div class="hud tc" aria-live="polite"><b id="status">Cargando…</b><span id="sub"></span></div>
 <div class="hud tr" id="clocks" hidden>
@@ -48,6 +48,15 @@
       <div class="opts" id="optSide"><button class="b" type="button" data-v="w">Jugar con Ámbar</button><button class="b" type="button" data-v="b">Jugar con Ceniza</button></div>
       <div class="opts" id="optTc"><button class="b" type="button" data-v="0">Sin reloj</button><button class="b" type="button" data-v="180+2">3+2</button><button class="b" type="button" data-v="300+0">5+0</button><button class="b" type="button" data-v="600+0">10+0</button><button class="b" type="button" data-v="900+10">15+10</button></div>
       <div class="opts"><button class="b pri" id="bStart" type="button">Empezar</button><button class="b" id="bResume" type="button" hidden>Continuar partida guardada</button></div>
+    </section>
+    <section>
+      <h3>Territorio</h3>
+      <div class="opts" id="optBiome"><button class="b" type="button" data-v="rand">Al azar</button><button class="b" type="button" data-v="ceniza">Paso de Ceniza</button><button class="b" type="button" data-v="hielo">Hielo Alto</button><button class="b" type="button" data-v="cienaga">Ciénaga</button><button class="b" type="button" data-v="ascuas">Ascuas</button><button class="b" type="button" data-v="ocaso">Meseta del Ocaso</button></div>
+      <p class="hint">Se aplica en la próxima partida. En modo Vigía cambia en cada partida.</p>
+    </section>
+    <section>
+      <h3>Imagen</h3>
+      <div class="opts" id="optPost"><button class="b" type="button" data-v="2">Efectos completos</button><button class="b" type="button" data-v="1">Efectos suaves</button><button class="b" type="button" data-v="0">Sin efectos</button></div>
     </section>
     <section>
       <h3>Escenas y sonido</h3>

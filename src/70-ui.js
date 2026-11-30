@@ -1,12 +1,12 @@
 // 70-ui — HUD, lista de jugadas, reloj, selección, vista 2D, menú, modales e input
 const $ = id => document.getElementById(id);
 const GLY = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const cfg = Object.assign({ mode: 'ai', side: 'w', tc: '0', speed: 1, cine: 1 }, store.get('cfg', {}));
+const cfg = Object.assign({ mode: 'ai', side: 'w', tc: '0', speed: 1, cine: 1, biome: 'rand', post: 2 }, store.get('cfg', {}));
 
 const UI = {
   sel: null, legal: [], classic: store.get('classic', false),
 
-  setStatus(a, b) { $('status').textContent = a; $('sub').textContent = b || ''; },
+  setStatus(a, b) { $('status').textContent = a; $('sub').textContent = b || ''; $('biome').textContent = BIOME ? BIOMES[BIOME].name : ''; },
 
   refresh() {
     // marcadores en el tablero 3D
@@ -148,8 +148,9 @@ function bindOpts(id, key, after) {
   btns.forEach(b => b.addEventListener('click', () => { cfg[key] = isNaN(+b.dataset.v) || key === 'tc' ? b.dataset.v : +b.dataset.v; store.set('cfg', cfg); paint(); if (after) after(); }));
   paint();
 }
-const applyCfg = () => { Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
+const applyCfg = () => { setPost(cfg.post); Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
 bindOpts('optMode', 'mode', applyCfg); bindOpts('optSide', 'side'); bindOpts('optTc', 'tc');
+bindOpts('optBiome', 'biome'); bindOpts('optPost', 'post', applyCfg);
 bindOpts('optSpeed', 'speed', applyCfg); bindOpts('optCine', 'cine', applyCfg);
 cfg.snd = store.get('sound', true) ? 1 : 0;
 bindOpts('optSnd', 'snd', () => setSound(!!cfg.snd));
@@ -161,10 +162,10 @@ $('bStart').addEventListener('click', () => { closeModal('menu'); request(async 
 $('bResume').addEventListener('click', () => {
   const sv = store.get('save', null); if (!sv) return;
   closeModal('menu');
-  request(async () => { newGame({ mode: sv.mode, human: sv.human, tc: null }); game.load_pgn(sv.pgn, { sloppy: true }); rebuild(); });
+  request(async () => { newGame({ mode: sv.mode, human: sv.human, tc: null, biome: sv.biome }); game.load_pgn(sv.pgn, { sloppy: true }); rebuild(); });
 });
 $('arena').querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => { closeModal('menu'); request(() => arena(b.dataset.a)); }));
-$('bRematch').addEventListener('click', () => { closeModal('over'); request(async () => newGame({ mode: M.mode, human: M.human, tc: M.tc })); });
+$('bRematch').addEventListener('click', () => { closeModal('over'); request(async () => newGame({ mode: M.mode, human: M.human, tc: M.tc, biome: BIOME })); });
 $('bOverMenu').addEventListener('click', () => { closeModal('over'); openMenu(); });
 
 // ---- PGN
@@ -179,7 +180,7 @@ $('bLoadPgn').addEventListener('click', () => {
   const txt = $('pgnText').value.trim(), probe = new Chess();
   if (!txt || !probe.load_pgn(txt, { sloppy: true })) { $('pgnMsg').textContent = 'No pude leer ese PGN'; return; }
   closeModal('pgn');
-  request(async () => { newGame({ mode: 'local', tc: null }); game.load_pgn(txt, { sloppy: true }); rebuild(); save(); });
+  request(async () => { newGame({ mode: 'local', tc: null, biome: BIOME }); game.load_pgn(txt, { sloppy: true }); rebuild(); save(); });
 });
 
 // ---- acciones

@@ -23,9 +23,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   await pg.keyboard.press('Escape'); await sleep(300);
   await pg.click('#optMode [data-v=ai]'); await pg.click('#optSide [data-v=w]'); await pg.click('#optTc [data-v="300+0"]');
-  await pg.click('#bStart'); await sleep(1500);
-  await pg.keyboard.press('t'); await sleep(200);
-  await pg.click('[data-sq=e2]'); await pg.click('[data-sq=e4]'); await sleep(1500);
+  await pg.click('#bStart'); await sleep(3500);
+  await pg.keyboard.press('t'); await sleep(500);
+  await pg.click('[data-sq=e2]'); await sleep(300); await pg.click('[data-sq=e4]'); await sleep(2500);
   await pg.keyboard.press('t'); await sleep(2500);
   console.log('contra IA:', await status(), '·', await pg.$eval('#moves', e => e.textContent));
   await pg.screenshot({ path: 'shots/contra-ia.png' });
@@ -35,6 +35,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await pg.click('[data-a=' + a + ']'); await sleep(2700);
     await pg.screenshot({ path: 'shots/arena-' + a + '.png' });
     await sleep(5500);
+  }
+  for (const bi of ['ceniza', 'hielo', 'cienaga', 'ascuas', 'ocaso']) {
+    await pg.goto(URL.split('?')[0] + '?biome=' + bi); await sleep(4000);
+    await pg.screenshot({ path: 'shots/territorio-' + bi + '.png' });
   }
   console.log(errors.length ? 'ERRORES:\n' + errors.join('\n') : 'Sin errores de página');
   await b.close();
