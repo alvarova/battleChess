@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cinderchess — propuesta</title>
+<title>battleChess — propuesta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -74,6 +74,7 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .g{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:14px;align-items:center}
 .g .bar{position:relative;height:30px;background:#141820;border-radius:3px}
 .g .bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--ember);opacity:.9}
+.g .bar i.todo{background:transparent;border:1px dashed var(--ember);opacity:.7}
 .g .bar i.cur{background:repeating-linear-gradient(45deg,var(--ember) 0 8px,#d46f2c 8px 16px)}
 .g .bar em{position:absolute;top:5px;font-style:normal;font-size:13px;white-space:nowrap}
 .g small{display:block;color:var(--dim);font-size:13px;line-height:1.35}
@@ -108,9 +109,9 @@ th,td{padding:8px 4px}
 <body>
 
 <header class="band wrap">
-  <h1>Cinderchess</h1>
+  <h1>battleChess</h1>
   <p class="lede">Ajedrez reglamentario sobre una <b>maqueta isométrica nocturna</b> al estilo Cinderwatch. Las piezas son personas articuladas que caminan por el tablero, el caballo es un caballo de guerra y las torres son torres de asedio con brasero. Cada captura es una pequeña escena de combate, distinta según quién ataque.</p>
-  <p class="meta">Propuesta de diseño v0.2 · ALTTAB · 29/11/2026 · nombre de trabajo</p>
+  <p class="meta">Documento de diseño v0.3 · ALTTAB · 29/11/2026 · fases 0 a 3 terminadas · repo <a href="https://github.com/alvarova/battleChess">alvarova/battleChess</a></p>
 </header>
 
 <div class="stage" id="stage" aria-label="Prototipo jugable del tablero isométrico">
@@ -128,7 +129,7 @@ th,td{padding:8px 4px}
     <button class="b" type="button" data-a="p">Lancero</button><button class="b" type="button" data-a="n">Caballo</button><button class="b" type="button" data-a="b">Monje</button><button class="b" type="button" data-a="r">Torre</button><button class="b" type="button" data-a="q">Dama</button><button class="b" type="button" data-a="k">Rey</button>
   </div>
 </div>
-<p class="cap">Prototipo jugable hecho con primitivas. En «Jugar con Ámbar» tocá una pieza tuya: las brasas marcan las jugadas legales y el anillo rojo, las capturas. La IA de Ceniza contesta. Las figuras finales van a tener más volumen y ropa.</p>
+<p class="cap">Este es el prototipo de la v0.2, hecho con primitivas; el juego actual (rig final, post-proceso, territorios, sonido) está en el repo. En «Jugar con Ámbar» tocá una pieza tuya: las brasas marcan las jugadas legales y el anillo rojo, las capturas. La IA de Ceniza contesta. Las figuras finales van a tener más volumen y ropa.</p>
 
 <nav class="toc scroll" aria-label="Secciones">
   <a href="#concepto">Concepto</a><a href="#elenco">Elenco</a><a href="#combate">Combate</a><a href="#interaccion">Interacción</a><a href="#arte">Dirección de arte</a><a href="#casas">Casas y territorios</a><a href="#tecnica">Arquitectura</a><a href="#plan">Plan</a><a href="#riesgos">Riesgos</a>
@@ -214,36 +215,39 @@ th,td{padding:8px 4px}
   <div class="cols">
     <div>
       <p>JavaScript por módulos numerados en <code>src/</code>, unidos por <code>tools/build.py</code> en un <code>index.html</code> con three.js embebido. Corre desde <code>file://</code>, con semilla por URL para reproducir partidas.</p>
-      <p><b>Rig:</b> cada humanoide es un árbol de grupos (cuerpo, caderas, hombros, mano con arma). Las coreografías son funciones de tiempo sobre esos pivotes, encadenadas con promesas: <code>await approach(); await strike(); await occupy()</code>. Así cada ataque nuevo es una función aislada.</p>
-      <p><b>Reglas:</b> chess.js (BSD-2). <b>IA:</b> alfa-beta propio en un Web Worker desde <code>blob:</code>. Stockfish WASM juega mejor pero es GPLv3 y obligaría a liberar todo bajo GPL.</p>
+      <p><b>Rig:</b> cada humanoide es un árbol de grupos (cuerpo, caderas, rodillas, hombros, codos, mano con arma). Las coreografías son funciones de tiempo sobre esos pivotes, encadenadas con promesas: <code>await approach(); await strike(); await occupy()</code>. Así cada ataque nuevo es una función aislada.</p>
+      <p><b>Reglas:</b> chess.js (BSD-2). <b>IA:</b> decidido alfa-beta propio en un Web Worker desde <code>blob:</code>, para mantener la licencia MIT (Stockfish es GPLv3).</p><p><b>Imagen:</b> la escena se dibuja en una textura HDR con profundidad y un shader la compone en un pase: tilt-shift, brillo, ACES, dithering, grano y viñeta. three.js r149, la última con build UMD para poder ir inline.</p>
     </div>
-    <div class="code"><button class="b copy" id="cp" type="button">Copiar</button><pre id="tree">cinderchess/
-├─ index.html          juego compilado
+    <div class="code"><button class="b copy" id="cp" type="button">Copiar</button><pre id="tree">battleChess/
+├─ index.html          juego compilado (un archivo)
+├─ dev.html            carga src/ suelto para desarrollar
 ├─ src/
-│  ├─ 00-util.js       rng con semilla, tweens
-│  ├─ 10-gfx.js        materiales, texturas procedurales
-│  ├─ 20-post.js       media res, dither, tilt-shift, grano
-│  ├─ 30-biome.js      territorios, paleta, clima
-│  ├─ 31-board.js      diorama, casillas, marcadores
+│  ├─ shell.html, style.css
+│  ├─ 00-util.js       azar con semilla, tweens, storage
+│  ├─ 10-gfx.js        renderer, cámara, encuadre
+│  ├─ 20-post.js       tilt-shift, brillo, dither, grano
+│  ├─ 30-biome.js      cinco territorios
+│  ├─ 31-board.js      diorama, decorado, marcadores
 │  ├─ 40-fx.js         partículas, destellos, proyectiles
-│  ├─ 41-weather.js    nieve, ceniza, luciérnagas
-│  ├─ 50-rig.js        humanoide, caballo, torre
-│  ├─ 51-cast.js       6 piezas × 2 casas
+│  ├─ 41-weather.js    ceniza, nieve, luciérnagas, brasas
+│  ├─ 50-rig.js        humanoide, caballo, torre, reposo
+│  ├─ 51-cast.js       casas, alta y baja de piezas
 │  ├─ 52-moves.js      caminar, galopar, rodar
-│  ├─ 53-combat.js     6 ataques + 5 reacciones
-│  ├─ 60-rules.js      chess.js, PGN, FEN
-│  ├─ 61-ai.js         alfa-beta en worker
-│  ├─ 62-match.js      turnos, reloj, modos
-│  ├─ 70-ui.js         HUD, selección, vista clásica
+│  ├─ 53-combat.js     6 ataques, defensas, caídas
+│  ├─ 60-rules.js      chess.js, notación, resultado
+│  ├─ 61-ai.js         IA
+│  ├─ 62-match.js      modos, reloj, deshacer, arena
+│  ├─ 70-ui.js         HUD, selección, 2D, menú, PGN
 │  ├─ 80-audio.js      sonido sintetizado
-│  └─ 90-main.js       cámara, input, loop
-├─ tools/build.py, cdp.js, record.js
-└─ vendor/three.min.js, chess.js</pre></div>
+│  └─ 90-main.js       loop y arranque
+├─ tools/build.py, smoke.js
+├─ docs/propuesta.html
+└─ vendor/three.min.js, chess.js + licencias</pre></div>
   </div>
 </div></section>
 
 <section class="band" id="plan"><div class="wrap">
-  <h2>Plan: jugable en 6 semanas, completo en 10</h2>
+  <h2>Plan y estado: fases 0 a 3 terminadas, sigue la IA</h2>
   <div class="axis"><span></span><div><span>Sem 0</span><span>5</span><span>10</span></div></div>
   <div class="gantt" id="gantt"></div>
 </div></section>
@@ -254,16 +258,21 @@ th,td{padding:8px 4px}
     <thead><tr><th>Riesgo</th><th>Mitigación</th></tr></thead>
     <tbody id="risks"></tbody>
   </table></div>
-  <h3 style="margin-top:26px">Para decidir antes de la fase 2</h3>
+  <h3 style="margin-top:26px">Decidido</h3>
   <ul>
-    <li>Nombre final del juego.</li>
-    <li>Si la víctima también tiene un gesto propio (un caballo que se encabrita antes de caer, una torre que se derrumba en bloques).</li>
-    <li>Cámara cinemática opcional en capturas de dama o rey.</li>
-    <li>Motor de IA: alfa-beta propio (MIT) o Stockfish (GPL).</li>
+    <li>Nombre de trabajo: battleChess.</li>
+    <li>La víctima tiene gesto propio: se defiende, suelta el arma; el caballo cae de costado y la torre se derrumba en bloques.</li>
+    <li>Cámara de combate activable desde el menú.</li>
+    <li>Motor de IA: alfa-beta propio, licencia MIT.</li>
+  </ul>
+  <h3>Pendiente</h3>
+  <ul>
+    <li>Plataforma: solo web (GitHub Pages) o también escritorio empaquetado.</li>
+    <li>Juego en línea: fuera del alcance actual.</li>
   </ul>
 </div></section>
 
-<footer class="band"><div class="wrap">Referencia visual y técnica: <a href="https://github.com/kevintngo/cinderwatch">Cinderwatch</a> (MIT). Prototipo: three.js r149 y chess.js 0.10.3 (BSD-2).</div></footer>
+<footer class="band"><div class="wrap">Código: <a href="https://github.com/alvarova/battleChess">github.com/alvarova/battleChess</a>. Referencia visual y técnica: <a href="https://github.com/kevintngo/cinderwatch">Cinderwatch</a> (MIT). Prototipo: three.js r149 y chess.js 0.10.3 (BSD-2).</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -290,8 +299,8 @@ const atk=[
 $('atk').innerHTML=atk.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i==4?' class="n"':'')+'>'+c+'</td>').join('')+'</tr>').join('');
 const biomes=[['Paso de Ceniza','otoño seco, árboles muertos'],['Hielo Alto','nieve, luz azul'],['Ciénaga','niebla, luciérnagas'],['Ascuas','grietas de lava, ceniza'],['Meseta del Ocaso','roca roja, viento']];
 $('biomes').innerHTML=biomes.map(b=>'<span class="pill"><b style="color:var(--ink)">'+b[0]+'</b> · '+b[1]+'</span>').join('');
-const plan=[['F0 Prototipo jugable','diorama, rig, 6 ataques, IA simple',0,1.5,1],['F1 Reglas e interfaz','reloj, deshacer, vista clásica, PGN',1.5,1.5],['F2 Rig final','más partes, ropa, víctimas con gesto',3,2],['F3 Post y efectos','tilt-shift, dither, clima',5,1.5],['F4 IA y modos','alfa-beta en worker, problemas',6.5,2],['F5 Territorios y pulido','5 biomas, audio, pruebas',8.5,1.5]];
-$('gantt').innerHTML=plan.map(p=>{const l=p[2]*10,w=p[3]*10;const lp=l+w>80?'right:'+(100-l+1)+'%':'left:'+(l+w+1)+'%';return '<div class="g"><div><b>'+p[0]+'</b><small>'+p[1]+'</small></div><div class="bar"><i class="'+(p[4]?'cur':'')+'" style="left:'+l+'%;width:'+w+'%"></i><em style="'+lp+'">'+p[3]+' sem'+(p[4]?' · esta página':'')+'</em></div></div>'}).join('');
+const plan=[['F0 Prototipo','diorama, rig, 6 ataques',0,1.5,'d'],['F1 Reglas e interfaz','modos, reloj, deshacer, 2D, PGN',1.5,1.5,'d'],['F2 Rig final y sonido','articulaciones, vestuario, defensas, audio',3,2,'d'],['F3 Post y territorios','tilt-shift, dither, 5 biomas, clima',5,1.5,'d'],['F4 IA y problemas','alfa-beta en worker, 5 niveles, mates',6.5,2,'n'],['F5 Pulido','rendimiento móvil, ajustes de juego',8.5,1.5]];
+$('gantt').innerHTML=plan.map(p=>{const l=p[2]*10,w=p[3]*10;const lp=l+w>80?'right:'+(100-l+1)+'%':'left:'+(l+w+1)+'%';return '<div class="g"><div><b>'+p[0]+'</b><small>'+p[1]+'</small></div><div class="bar"><i class="'+(p[4]=='n'?'cur':p[4]=='d'?'':'todo')+'" style="left:'+l+'%;width:'+w+'%"></i><em style="'+lp+'">'+(p[4]=='d'?'hecha':p[4]=='n'?'sigue':p[3]+' sem')+'</em></div></div>'}).join('');
 const risks=[['Lancero, monje, dama y rey son todos personas y pueden confundirse','Altura escalonada, objeto distintivo y prueba de lectura en capturas en blanco y negro'],['Las escenas de captura cansan en partidas largas','Duración regulable, salto con Espacio y recorte automático en blitz'],['32 figuras articuladas pesan en celulares','Geometrías y materiales compartidos, instancing, 8 luces fijas, media resolución'],['Las animaciones tapan jugadas importantes','Durante la escena el HUD muestra la jugada en notación y queda resaltada la casilla'],['Licencia del motor de IA','Alfa-beta propio para mantener MIT']];
 $('risks').innerHTML=risks.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
 const cp=$('cp');
