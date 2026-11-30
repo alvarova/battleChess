@@ -15,7 +15,7 @@ const S = new T.Scene();
 S.fog = new T.Fog(0x0f1218, 18, 34);
 const cam = new T.OrthographicCamera(-8, 8, 6, -6, .1, 100);
 // steps: 0 = vista de Ámbar, 2 = vista de Ceniza. combat = zoom extra en capturas.
-const CAM = { ang: PI / 4, steps: 0, userZoom: 1, combat: 1, focus: new T.Vector3(), fc: new T.Vector3(), shake: 0, cinematic: true };
+const CAM = { z: 1, base: { l: -8, r: 8, t: 6, b: -6 }, ang: PI / 4, steps: 0, userZoom: 1, combat: 1, focus: new T.Vector3(), fc: new T.Vector3(), shake: 0, cinematic: true };
 CAM.angT = () => PI / 4 + CAM.steps * PI / 2;
 
 S.add(new T.HemisphereLight(0x3a4a70, 0x1a100a, .24));
@@ -53,6 +53,12 @@ function fit() {
   const k = Math.max(2 * (narrow ? 6.3 : 7.9) / uw, 2 * 5.9 / uh); // unidades de mundo por píxel
   const cx = pad.l + uw / 2, cy = pad.t + uh / 2;
   R.setSize(w, h, false);
-  cam.left = -cx * k; cam.right = (w - cx) * k; cam.top = cy * k; cam.bottom = -(h - cy) * k;
+  // el zoom se aplica en el loop escalando este frustum base alrededor del origen (no del centro del canvas)
+  CAM.base = { l: -cx * k, r: (w - cx) * k, t: cy * k, b: -(h - cy) * k };
+  applyZoom();
+}
+function applyZoom() {
+  const z = CAM.z, b = CAM.base;
+  cam.left = b.l / z; cam.right = b.r / z; cam.top = b.t / z; cam.bottom = b.b / z;
   cam.updateProjectionMatrix();
 }

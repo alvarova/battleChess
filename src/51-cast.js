@@ -20,7 +20,7 @@ function spawn(t, side, sq) {
   g.position.set(x, 0, z);
   g.userData.sq = sq;
   root.add(g);
-  const P = { g, t, side, rig, face: f.dir };
+  const P = { g, t, side, rig, face: f.dir, ph: Math.random() * 10, act: false, stepN: 0 };
   pieces.add(P); board[sq] = P;
   return P;
 }

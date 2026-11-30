@@ -34,7 +34,7 @@ async function animateMove(res) {
   if (res.flags.includes('e')) vsq = res.to[0] + res.from[1];
   const V = res.captured ? board[vsq] : null;
   UI.onMoveStart(res);
-  if (UI.classic || !P) { rebuild(); return; } // vista 2D: sin escenas
+  if (UI.classic || !P) { SFX.move(); if (res.captured) SFX.thud(); rebuild(); if (game.in_check()) SFX.check(); return; } // vista 2D: sin escenas
   const jobs = [V ? capture(P, V, res.to) : quiet(P, res.to)];
   if (res.flags.includes('k') || res.flags.includes('q')) { // enroque: la torre acompaña
     const rk = res.color === 'w' ? '1' : '8', rf = res.flags.includes('k') ? ['h', 'f'] : ['a', 'd'], RP = board[rf[0] + rk];
@@ -46,8 +46,9 @@ async function animateMove(res) {
   if (res.promotion) {
     despawn(P);
     const Q = spawn(res.promotion, P.side, res.to), p = chest(Q);
-    flash(p, 0xffe2a0, 4); burst(p, 0xffe2a0, 40, 1, 2, 2, .9);
+    flash(p, 0xffe2a0, 4); burst(p, 0xffe2a0, 40, 1, 2, 2, .9); SFX.promote();
   }
+  if (game.in_check() && !game.in_checkmate()) SFX.check();
   UI.refresh();
 }
 
@@ -68,7 +69,7 @@ function humanMove(mv) {
 async function next() {
   if (M.busy) return;
   if (M.pending) { const f = M.pending; M.pending = null; M.busy = true; try { await f(); } finally { M.busy = false; } return next(); }
-  if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); UI.gameOver(oc); } }
+  if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); if (!oc.winner) SFX.draw(); else SFX.end(M.mode !== 'ai' || oc.winner === M.human); UI.gameOver(oc); } }
   if (M.over) {
     if (M.mode === 'watch') { M.busy = true; await wait(4); M.busy = false; if (M.mode === 'watch' && M.over) newGame({ mode: 'watch' }); return next(); }
     return;

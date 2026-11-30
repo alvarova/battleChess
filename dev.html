@@ -50,8 +50,9 @@
       <div class="opts"><button class="b pri" id="bStart" type="button">Empezar</button><button class="b" id="bResume" type="button" hidden>Continuar partida guardada</button></div>
     </section>
     <section>
-      <h3>Escenas de combate</h3>
+      <h3>Escenas y sonido</h3>
       <div class="opts" id="optSpeed"><button class="b" type="button" data-v="0.5">Lentas 0,5×</button><button class="b" type="button" data-v="1">Normales 1×</button><button class="b" type="button" data-v="2">Rápidas 2×</button></div>
+      <div class="opts" id="optSnd"><button class="b" type="button" data-v="1">Con sonido</button><button class="b" type="button" data-v="0">Silencio</button></div>
       <div class="opts" id="optCine"><button class="b" type="button" data-v="1">Cámara de combate</button><button class="b" type="button" data-v="0">Cámara fija</button></div>
     </section>
     <section>
@@ -72,6 +73,7 @@
         <div><dt><kbd>T</kbd></dt><dd>Vista clásica 2D</dd></div>
         <div><dt><kbd>Espacio</kbd></dt><dd>Saltear escena</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Tomar o ceder el mando</dd></div>
+        <div><dt><kbd>M</kbd></dt><dd>Sonido / silencio</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Menú / deseleccionar</dd></div>
       </dl>
     </section>
@@ -120,6 +122,7 @@
 <script src="src/61-ai.js"></script>
 <script src="src/62-match.js"></script>
 <script src="src/70-ui.js"></script>
+<script src="src/80-audio.js"></script>
 <script src="src/90-main.js"></script>
 </body>
 </html>

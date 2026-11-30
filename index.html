@@ -137,8 +137,9 @@ textarea:focus-visible{outline:2px solid var(--ember)}
       <div class="opts"><button class="b pri" id="bStart" type="button">Empezar</button><button class="b" id="bResume" type="button" hidden>Continuar partida guardada</button></div>
     </section>
     <section>
-      <h3>Escenas de combate</h3>
+      <h3>Escenas y sonido</h3>
       <div class="opts" id="optSpeed"><button class="b" type="button" data-v="0.5">Lentas 0,5×</button><button class="b" type="button" data-v="1">Normales 1×</button><button class="b" type="button" data-v="2">Rápidas 2×</button></div>
+      <div class="opts" id="optSnd"><button class="b" type="button" data-v="1">Con sonido</button><button class="b" type="button" data-v="0">Silencio</button></div>
       <div class="opts" id="optCine"><button class="b" type="button" data-v="1">Cámara de combate</button><button class="b" type="button" data-v="0">Cámara fija</button></div>
     </section>
     <section>
@@ -159,6 +160,7 @@ textarea:focus-visible{outline:2px solid var(--ember)}
         <div><dt><kbd>T</kbd></dt><dd>Vista clásica 2D</dd></div>
         <div><dt><kbd>Espacio</kbd></dt><dd>Saltear escena</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Tomar o ceder el mando</dd></div>
+        <div><dt><kbd>M</kbd></dt><dd>Sonido / silencio</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Menú / deseleccionar</dd></div>
       </dl>
     </section>
@@ -2011,7 +2013,7 @@ const S = new T.Scene();
 S.fog = new T.Fog(0x0f1218, 18, 34);
 const cam = new T.OrthographicCamera(-8, 8, 6, -6, .1, 100);
 // steps: 0 = vista de Ámbar, 2 = vista de Ceniza. combat = zoom extra en capturas.
-const CAM = { ang: PI / 4, steps: 0, userZoom: 1, combat: 1, focus: new T.Vector3(), fc: new T.Vector3(), shake: 0, cinematic: true };
+const CAM = { z: 1, base: { l: -8, r: 8, t: 6, b: -6 }, ang: PI / 4, steps: 0, userZoom: 1, combat: 1, focus: new T.Vector3(), fc: new T.Vector3(), shake: 0, cinematic: true };
 CAM.angT = () => PI / 4 + CAM.steps * PI / 2;
 
 S.add(new T.HemisphereLight(0x3a4a70, 0x1a100a, .24));
@@ -2049,7 +2051,13 @@ function fit() {
   const k = Math.max(2 * (narrow ? 6.3 : 7.9) / uw, 2 * 5.9 / uh); // unidades de mundo por píxel
   const cx = pad.l + uw / 2, cy = pad.t + uh / 2;
   R.setSize(w, h, false);
-  cam.left = -cx * k; cam.right = (w - cx) * k; cam.top = cy * k; cam.bottom = -(h - cy) * k;
+  // el zoom se aplica en el loop escalando este frustum base alrededor del origen (no del centro del canvas)
+  CAM.base = { l: -cx * k, r: (w - cx) * k, t: cy * k, b: -(h - cy) * k };
+  applyZoom();
+}
+function applyZoom() {
+  const z = CAM.z, b = CAM.base;
+  cam.left = b.l / z; cam.right = b.r / z; cam.top = b.t / z; cam.bottom = b.b / z;
   cam.updateProjectionMatrix();
 }
 
@@ -2190,105 +2198,192 @@ function updateFx(raw) {
 }
 
 // ===== 50-rig.js =====
-// 50-rig — humanoide articulado, caballo y torre de asedio
+// 50-rig — humanoide con rodillas y codos, caballo con patas de dos segmentos, torre de asedio rodante
 // Todas las figuras miran a +z en su espacio local; el grupo raíz las orienta.
 const SK = m(0xc99a72), WD = m(0x5a4030), LG = m(0x2e2620), STEEL = m(0xd0d4da), GOLD = m(0xd9b45a);
+const LEATHER = m(0x5e4330), BOOT = m(0x241c16), EYE = m(0x1a1210), HAIR = m(0x3b2a1e);
+const shade = (c, k) => new T.Color(c).multiplyScalar(k).getHex();
+
+// pierna: cadera → muslo → rodilla → canilla → bota
+function leg(body, x, mat) {
+  const hip = grp(body, x, .27, 0);
+  add(hip, Bx(.075, .13, .08), mat, 0, -.065, 0);
+  const knee = grp(hip, 0, -.13, 0);
+  add(knee, Bx(.068, .12, .072), mat, 0, -.06, 0);
+  add(knee, Bx(.08, .05, .12), BOOT, 0, -.12, .015);
+  return [hip, knee];
+}
+// brazo: hombro → brazo → codo → antebrazo → mano
+function arm(body, s, matU, matF, w = .06) {
+  const sh = grp(body, s * .15, .5, 0); sh.rotation.z = s * .12;
+  add(sh, Bx(w, .11, w + .005), matU, 0, -.055, 0);
+  const el = grp(sh, 0, -.11, 0); el.rotation.x = -.15;
+  add(el, Bx(w - .005, .1, w), matF, 0, -.05, 0);
+  add(el, Sp(.032), SK, 0, -.115, 0);
+  return [sh, el];
+}
 
 function humanoid(g, f, t) {
-  const body = grp(g), robe = t === 'b' || t === 'q', tc = t === 'k' ? f.metal : f.cloth;
-  // piernas: pivote en la cadera
-  const legs = [-1, 1].map(s => {
-    const L = grp(body, s * .05, .27, 0);
-    add(L, Bx(.07, .25, .08), LG, 0, -.125, 0);
-    add(L, Bx(.075, .04, .11), m(0x241c16), 0, -.25, .015);
-    return L;
-  });
-  if (robe) add(body, Cy(.09, .17, .3, 10), m(f.cloth), 0, .2, 0);
-  add(body, Cy(.1, .12, .26), m(tc), 0, .39, 0);
-  add(body, Cy(.125, .125, .03), m(0x3a2a1c), 0, .29, 0);
+  const body = grp(g), cloth = m(f.cloth), clothD = m(shade(f.cloth, .62)), metal = m(f.metal);
+  const robe = t === 'b' || t === 'q';
+  const legMat = t === 'k' ? metal : t === 'p' ? LEATHER : clothD;
+  const [hipL, kneeL] = leg(body, -.05, legMat), [hipR, kneeR] = leg(body, .05, legMat);
+
+  // torso y vestuario base
+  const torsoMat = t === 'k' ? metal : t === 'p' ? cloth : cloth;
+  if (robe) add(body, Cy(.09, .18, .32, 10), t === 'b' ? cloth : clothD, 0, .2, 0);
+  add(body, Cy(.1, .12, .26), torsoMat, 0, .39, 0);
+  add(body, Cy(.125, .125, .03), t === 'b' ? GOLD : LEATHER, 0, .29, 0);
   const head = grp(body, 0, .6, 0);
   add(head, Sp(.075), SK);
-  // brazos: pivote en el hombro, mano en -0.235
-  const arms = [-1, 1].map(s => {
-    const A = grp(body, s * .15, .5, 0);
-    A.rotation.z = s * .12;
-    add(A, Bx(.055, .22, .06), m(tc), 0, -.11, 0);
-    add(A, Sp(.032), SK, 0, -.235, 0);
-    return A;
-  });
-  const w = grp(arms[1], 0, -.235, 0); // arma en la mano
-  let pole = false, orb = null;
-  if (t === 'p') {
-    add(head, Co(.085, .11), m(f.metal), 0, .09, 0);
+  add(head, Bx(.014, .014, .01), EYE, -.026, .012, .07); add(head, Bx(.014, .014, .01), EYE, .026, .012, .07);
+
+  const upMat = t === 'p' ? LEATHER : t === 'k' ? metal : cloth;
+  const [shL, elL] = arm(body, -1, upMat, t === 'p' ? LEATHER : upMat, t === 'b' ? .07 : .06);
+  const [shR, elR] = arm(body, 1, upMat, t === 'p' ? LEATHER : upMat, t === 'b' ? .07 : .06);
+  const w = grp(elR, 0, -.115, 0); // arma en la mano derecha
+  let pole = false, orb = null, cape = null, shield = null;
+
+  if (t === 'p') { // lancero: tabardo, faldón, casco con nasal, lanza y escudo
+    add(body, Cy(.13, .155, .1, 10), clothD, 0, .26, 0);
+    add(body, Bx(.14, .2, .02), m(shade(f.cloth, 1.15)), 0, .4, .11);
+    add(head, Co(.085, .11), metal, 0, .09, 0);
+    add(head, Cy(.086, .086, .02, 10), metal, 0, .04, 0);
+    add(head, Bx(.014, .06, .014), metal, 0, .01, .077);
     add(w, Cy(.012, .012, .95, 5), WD, 0, .1, 0);
-    add(w, Co(.026, .09, 5), m(f.metal), 0, .62, 0);
-    add(arms[0], Cy(.1, .1, .025, 10), m(f.metal), -.04, -.12, 0, 0, PI / 2);
+    add(w, Co(.026, .09, 5), metal, 0, .62, 0);
+    add(w, Bx(.05, .04, .01), clothD, 0, .52, 0);
+    shield = grp(elL, -.045, -.06, 0);
+    add(shield, Cy(.1, .1, .025, 12), metal, 0, 0, 0, 0, PI / 2);
+    add(shield, Cy(.085, .085, .03, 12), cloth, -.004, 0, 0, 0, PI / 2);
+    add(shield, Sp(.025), metal, -.02, 0, 0);
     pole = true;
   }
-  if (t === 'b') {
-    add(head, Co(.065, .18), m(f.metal), 0, .13, 0);
+  if (t === 'b') { // monje: hábito, capucha, mitra, cordón, báculo con farol
+    add(head, Sp(.088), cloth, 0, .005, -.03);
+    add(head, Co(.065, .18), metal, 0, .14, 0);
+    add(head, Bx(.012, .14, .012), GOLD, 0, .14, .055);
+    add(body, Bx(.02, .2, .015), GOLD, .04, .18, .13);
     add(w, Cy(.012, .012, .85, 5), WD, 0, .1, 0);
+    add(w, Bx(.09, .012, .012), metal, 0, .5, 0);
+    add(w, Co(.045, .05, 6), metal, 0, .62, 0);
     orb = add(w, Sp(.05), m(f.fire, 1), 0, .56, 0); orb.castShadow = false;
     pole = true;
   }
-  if (t === 'q' || t === 'k') {
-    const big = t === 'k', n = big ? 6 : 5, cm = big ? GOLD : m(f.metal);
-    add(head, Cy(.07, .06, big ? .07 : .05, 8), cm, 0, .08, 0);
-    for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(head, Co(.016, big ? .08 : .06, 4), cm, Math.cos(a) * .06, big ? .15 : .13, Math.sin(a) * .06); }
-    add(body, Bx(.28, .42, .03), m(f.cloth), 0, .33, -.13);
-    add(w, Bx(.026, big ? .42 : .34, .012), STEEL, 0, big ? -.23 : -.19, 0);
+  if (t === 'q' || t === 'k') { // dama y rey: corona, capa con vuelo, espada
+    const king = t === 'k', n = king ? 6 : 5, cm = king ? GOLD : metal;
+    add(head, Cy(.07, .06, king ? .07 : .05, 8), cm, 0, .08, 0);
+    for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(head, Co(.016, king ? .08 : .06, 4), cm, Math.cos(a) * .06, king ? .15 : .13, Math.sin(a) * .06); }
+    cape = grp(body, 0, .54, -.11);
+    add(cape, Bx(.27, .44, .025), clothD, 0, -.22, 0);
+    add(cape, Bx(.3, .04, .05), cloth, 0, -.01, .01);
+    add(w, Bx(.026, king ? .42 : .34, .012), STEEL, 0, king ? -.23 : -.19, 0);
     add(w, Bx(.1, .02, .03), cm, 0, -.02, 0);
+    add(w, Bx(.03, .06, .03), LEATHER, 0, .03, 0);
+    if (king) {
+      add(shL, Sp(.055), metal, 0, -.005, 0); add(shR, Sp(.055), metal, 0, -.005, 0);
+      add(body, Bx(.12, .2, .02), cloth, 0, .37, .115);
+      add(head, Bx(.07, .06, .04), HAIR, 0, -.05, .055);
+      add(body, Cy(.126, .126, .035), GOLD, 0, .29, 0);
+    } else {
+      add(body, Cy(.106, .116, .15, 8), metal, 0, .43, 0);
+      add(head, Bx(.13, .17, .06), HAIR, 0, -.04, -.05);
+    }
   }
   // s = ángulo del asta en el mundo (0 vertical, PI/2 al frente)
-  return { kind: 'h', body, legs, arms, w, head, orb, pole, s: 0 };
+  return { kind: 'h', body, head, legs: [hipL, hipR], knees: [kneeL, kneeR], arms: [shL, shR], elbows: [elL, elR], w, orb, pole, cape, shield, s: 0 };
 }
 
 function horse(g, f) {
-  const tilt = grp(g, 0, 0, -.17), B = grp(tilt, 0, 0, .17), h = m(f.horse); // tilt pivota en las patas traseras
-  add(B, Bx(.2, .22, .5), h, 0, .4, 0);
-  const neck = grp(B, 0, .48, .2);
+  const tilt = grp(g, 0, 0, -.17), B = grp(tilt, 0, 0, .17), h = m(f.horse), hd = m(shade(f.horse, .8)), cloth = m(f.cloth);
+  add(B, Bx(.2, .22, .5), h, 0, .42, 0);
+  add(B, Sp(.12), h, 0, .44, .19);
+  // gualdrapa, faldones y montura
+  add(B, Bx(.235, .12, .3), cloth, 0, .48, -.02);
+  add(B, Bx(.02, .15, .42), m(shade(f.cloth, .7)), -.113, .35, 0); add(B, Bx(.02, .15, .42), m(shade(f.cloth, .7)), .113, .35, 0);
+  add(B, Bx(.13, .05, .15), LEATHER, 0, .55, -.02);
+  const neck = grp(B, 0, .5, .21);
   add(neck, Bx(.12, .3, .13), h, 0, .1, 0, -.5);
-  add(neck, Bx(.11, .12, .25), h, 0, .24, .1);
-  add(neck, Bx(.03, .06, .03), h, -.04, .32, .02);
-  add(neck, Bx(.03, .06, .03), h, .04, .32, .02);
-  add(neck, Bx(.04, .22, .1), LG, 0, .14, -.06, -.5);
-  const legs = [[-.07, -.17], [.07, -.17], [-.07, .17], [.07, .17]].map(([x, z]) => {
-    const L = grp(B, x, .3, z);
-    add(L, Bx(.06, .3, .06), h, 0, -.15, 0);
-    add(L, Bx(.065, .04, .07), LG, 0, -.29, 0);
-    return L;
+  for (let i = 0; i < 3; i++) add(neck, Bx(.035, .09, .06), LG, 0, .06 + i * .07, -.05 - i * .03, -.5);
+  const head = grp(neck, 0, .24, .06);
+  add(head, Bx(.11, .12, .25), h, 0, 0, .05);
+  add(head, Bx(.1, .08, .08), hd, 0, -.02, .16);
+  add(head, Bx(.03, .07, .03), h, -.04, .09, -.03); add(head, Bx(.03, .07, .03), h, .04, .09, -.03);
+  add(head, Bx(.014, .014, .01), EYE, -.056, .025, .06); add(head, Bx(.014, .014, .01), EYE, .056, .025, .06);
+  add(head, Bx(.115, .02, .02), LEATHER, 0, -.01, .12);
+  add(head, Co(.025, .1, 5), cloth, 0, .12, -.01);
+  const legs = [], knees = [];
+  [[-.07, -.17], [.07, -.17], [-.07, .17], [.07, .17]].forEach(([x, z]) => {
+    const L = grp(B, x, .33, z);
+    add(L, Bx(.07, .17, .08), h, 0, -.085, 0);
+    const K = grp(L, 0, -.17, 0);
+    add(K, Bx(.05, .13, .05), hd, 0, -.065, 0);
+    add(K, Bx(.06, .04, .065), LG, 0, -.14, 0);
+    legs.push(L); knees.push(K);
   });
-  add(B, Bx(.04, .22, .04), LG, 0, .4, -.28, .5);
-  add(B, Bx(.23, .12, .24), m(f.cloth), 0, .47, -.02);
-  return { kind: 'n', tilt, legs, neck };
+  const tail = grp(B, 0, .48, -.25); tail.rotation.x = .5;
+  add(tail, Bx(.045, .26, .05), LG, 0, -.12, 0);
+  return { kind: 'n', tilt, legs, knees, neck, head, tail };
 }
 
 function tower(g, f) {
-  const top = grp(g), s = m(f.stone);
-  add(top, Cy(.24, .28, .55, 10), s, 0, .315, 0);
-  add(top, Cy(.27, .27, .08, 10), s, 0, .63, 0);
-  for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; add(top, Bx(.09, .1, .09), s, Math.cos(a) * .22, .72, Math.sin(a) * .22); }
-  add(top, Cy(.1, .06, .08, 8), m(0x2b2b2b), 0, .72, 0);
-  const flame = add(top, Co(.07, .2, 6), m(f.fire, 1.1), 0, .86, 0); flame.castShadow = false;
-  add(top, Cy(.01, .01, .4, 4), WD, .2, .95, .2);
-  add(top, Bx(.015, .14, .13), m(f.cloth), .2, 1.05, .13);
-  return { kind: 'r', top, flame, boost: 0 };
+  const top = grp(g), s = m(f.stone), sd = m(shade(f.stone, .75)), wood = m(0x4a3424);
+  add(top, Bx(.5, .08, .5), wood, 0, .1, 0);
+  const wheels = [];
+  for (const x of [-.26, .26]) for (const z of [-.16, .16]) wheels.push(add(top, Cy(.075, .075, .05, 10), m(0x2f241b), x, .075, z, 0, PI / 2));
+  add(top, Cy(.22, .26, .5, 10), s, 0, .39, 0);
+  add(top, Cy(.235, .235, .03, 10), sd, 0, .3, 0); add(top, Cy(.225, .225, .03, 10), sd, 0, .5, 0);
+  add(top, Bx(.1, .15, .02), wood, 0, .22, .25);
+  const win = m(f.fire, .45);
+  add(top, Bx(.04, .07, .02), win, 0, .46, .225);
+  add(top, Bx(.02, .07, .04), win, .225, .46, 0); add(top, Bx(.02, .07, .04), win, -.225, .46, 0);
+  add(top, Cy(.27, .27, .08, 10), s, 0, .68, 0);
+  const blocks = [];
+  for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; blocks.push(add(top, Bx(.09, .1, .09), s, Math.cos(a) * .22, .77, Math.sin(a) * .22)); }
+  add(top, Cy(.1, .06, .08, 8), m(0x2b2b2b), 0, .77, 0);
+  const flame = add(top, Co(.07, .2, 6), m(f.fire, 1.1), 0, .91, 0); flame.castShadow = false;
+  const pole = grp(top, .2, .72, .2);
+  add(pole, Cy(.01, .01, .45, 4), WD, 0, .22, 0);
+  const flag = grp(pole, 0, .38, 0);
+  add(flag, Bx(.015, .14, .14), m(f.cloth), 0, 0, -.07);
+  return { kind: 'r', top, flame, boost: 0, blocks, flag, wheels };
 }
 
-function applyH(r) { if (r.kind === 'h') r.w.rotation.x = r.pole ? r.s - r.arms[1].rotation.x : 0; }
+function applyH(r) { if (r.kind === 'h') r.w.rotation.x = r.pole ? r.s - r.arms[1].rotation.x - r.elbows[1].rotation.x : 0; }
 
 function rest(P) {
   const r = P.rig;
   if (r.kind === 'h') {
-    r.legs.forEach(l => l.rotation.x = 0);
+    r.legs.forEach(l => l.rotation.x = 0); r.knees.forEach(k => k.rotation.x = 0);
     r.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? 1 : -1) * .12; });
-    r.body.position.set(0, 0, 0); r.s = 0;
+    r.elbows.forEach(e => e.rotation.x = -.15);
+    r.body.position.set(0, 0, 0); r.body.rotation.set(0, 0, 0); r.s = 0;
     if (r.orb) r.orb.scale.setScalar(1);
+    if (r.cape) r.cape.rotation.x = 0;
     applyH(r);
   } else if (r.kind === 'n') {
-    r.legs.forEach(l => l.rotation.x = 0); r.tilt.rotation.x = 0; r.neck.rotation.x = 0;
+    r.legs.forEach(l => l.rotation.x = 0); r.knees.forEach(k => k.rotation.x = 0);
+    r.tilt.rotation.x = 0; r.neck.rotation.x = 0; r.head.rotation.x = 0;
   } else {
     r.top.scale.set(1, 1, 1); r.top.position.set(0, 0, 0); r.top.rotation.z = 0; r.boost = 0;
+  }
+}
+
+// Reposo vivo: respiración, mirar alrededor, cola y estandarte. Solo si la pieza no está actuando.
+function idle(P, t) {
+  if (P.act) return;
+  const r = P.rig, ph = P.ph;
+  if (r.kind === 'h') {
+    r.body.position.y = Math.sin(t * 1.7 + ph) * .006;
+    const look = Math.sin(t * .23 + ph * 3), gate = Math.max(0, Math.abs(look) - .55) / .45;
+    r.head.rotation.y = Math.sign(look) * gate * .5;
+    if (r.cape) r.cape.rotation.x = -.04 - Math.sin(t * 1.3 + ph) * .03;
+  } else if (r.kind === 'n') {
+    r.tail.rotation.z = Math.sin(t * 2.1 + ph) * .25;
+    r.head.rotation.x = Math.sin(t * .8 + ph) * .08;
+    r.neck.rotation.x = Math.max(0, Math.sin(t * .31 + ph * 2) - .7) * .5;
+  } else {
+    r.flag.rotation.y = Math.sin(t * 2.4 + ph) * .35;
   }
 }
 
@@ -2315,7 +2410,7 @@ function spawn(t, side, sq) {
   g.position.set(x, 0, z);
   g.userData.sq = sq;
   root.add(g);
-  const P = { g, t, side, rig, face: f.dir };
+  const P = { g, t, side, rig, face: f.dir, ph: Math.random() * 10, act: false, stepN: 0 };
   pieces.add(P); board[sq] = P;
   return P;
 }
@@ -2323,7 +2418,7 @@ function despawn(P) { root.remove(P.g); pieces.delete(P); }
 function clearPieces() { for (const P of pieces) root.remove(P.g); pieces.clear(); board = {}; }
 
 // ===== 52-moves.js =====
-// 52-moves — girar, caminar, galopar y rodar
+// 52-moves — girar, caminar (rodillas y codos), galopar y rodar, con pasos sonoros
 const faceAng = (dx, dz) => Math.atan2(dx, dz);
 
 function turnTo(P, a, d = .2) {
@@ -2333,60 +2428,126 @@ function turnTo(P, a, d = .2) {
 }
 
 function gait(P, u, dist) {
-  const r = P.rig, fade = Math.min(1, u * 6, (1 - u) * 6);
+  const r = P.rig, fade = Math.min(1, u * 6, (1 - u) * 6), pos = P.g.position;
   if (r.kind === 'h') {
     const ph = u * dist * PI * 2.4, sw = Math.sin(ph) * .6 * fade;
     r.legs[0].rotation.x = sw; r.legs[1].rotation.x = -sw;
+    // la rodilla se dobla cuando la pierna pasa por detrás
+    r.knees[0].rotation.x = (Math.max(0, Math.sin(ph + .7)) * .9 + .1) * fade;
+    r.knees[1].rotation.x = (Math.max(0, -Math.sin(ph + .7)) * .9 + .1) * fade;
     r.arms[0].rotation.x = -sw * .6;
     r.arms[1].rotation.x = r.pole ? sw * .15 : sw * .5;
+    r.elbows[0].rotation.x = -.15 - Math.max(0, -sw) * .5;
     r.body.position.y = Math.abs(Math.cos(ph)) * .025 * fade;
+    r.body.rotation.x = .06 * fade;
+    if (r.cape) r.cape.rotation.x = -.35 * fade - Math.abs(Math.sin(ph)) * .08;
     applyH(r);
+    const st = Math.floor(ph / PI);
+    if (st !== P.stepN) { P.stepN = st; if (fade > .2) SFX.step(pos); }
   } else if (r.kind === 'n') {
     const hop = Math.min(1, dist / 2), s = Math.sin(u * PI);
     P.g.position.y = s * .55 * hop;
     r.legs[2].rotation.x = r.legs[3].rotation.x = -.9 * s;
+    r.knees[2].rotation.x = r.knees[3].rotation.x = 1.3 * s;
     r.legs[0].rotation.x = r.legs[1].rotation.x = .7 * s;
+    r.knees[0].rotation.x = r.knees[1].rotation.x = -.9 * s;
     r.tilt.rotation.x = -.25 * Math.cos(u * PI) * hop;
+    r.tail.rotation.x = .5 + .6 * s;
+    r.head.rotation.x = -.2 * s;
   } else {
     r.top.rotation.z = Math.sin(u * 70) * .025 * fade;
-    if (Math.random() < .35) emit(P.g.position.x + rnd(-.25, .25), .02, P.g.position.z + rnd(-.25, .25), rnd(-.3, .3), rnd(.1, .4), rnd(-.3, .3), .6, 0x5a4a3c, .5);
+    r.wheels.forEach(w => w.rotation.x = u * dist * 6);
+    r.flag.rotation.y = .5 + Math.sin(u * 20) * .2;
+    if (Math.random() < .35) emit(pos.x + rnd(-.25, .25), .02, pos.z + rnd(-.25, .25), rnd(-.3, .3), rnd(.1, .4), rnd(-.3, .3), .6, 0x5a4a3c, .5);
   }
 }
 
 async function travel(P, x1, z1) {
   const g = P.g, x0 = g.position.x, z0 = g.position.z, dist = Math.hypot(x1 - x0, z1 - z0);
   if (dist < .02) return;
+  P.act = true; P.stepN = 0;
   await turnTo(P, faceAng(x1 - x0, z1 - z0), .16);
   const t = P.t, D = t === 'n' ? .45 + dist * .16 : t === 'r' ? .4 + dist * .22 : .3 + dist * .32;
+  if (t === 'r') SFX.roll(g.position, D / Tw.speed);
+  if (t === 'n') { SFX.hoof(g.position); SFX.hoof(g.position); }
   await tween(D, u => {
     const e = t === 'r' ? ease(u) : u;
     g.position.x = lerp(x0, x1, e); g.position.z = lerp(z0, z1, e);
     gait(P, u, dist);
   });
   g.position.y = 0; rest(P);
-  if (t === 'n') burst({ x: x1, y: .02, z: z1 }, 0x5a4a3c, 12, .8, .5, 2, .5);
+  if (t === 'n') { burst({ x: x1, y: .02, z: z1 }, 0x5a4a3c, 12, .8, .5, 2, .5); SFX.hoof(g.position); setTimeout(() => SFX.hoof(g.position), 70); }
 }
 
 async function quiet(P, to) {
   const [x, z] = sqPos(to);
   await travel(P, x, z);
   await turnTo(P, P.face, .22);
+  P.act = false;
 }
 
 // ===== 53-combat.js =====
-// 53-combat — seis coreografías de ataque y cinco reacciones de la víctima
-// Cada captura: aproximación → preparación → impacto → reacción → ocupación.
+// 53-combat — seis ataques, gesto defensivo de la víctima y su caída
+// Captura: aproximación → preparación (la víctima se defiende) → impacto → reacción → ocupación.
 const chest = V => new T.Vector3(V.g.position.x, .45, V.g.position.z);
+
+// Gesto defensivo según la víctima: levanta escudo, báculo o espada; el caballo se encabrita; la torre tiembla.
+function brace(V) {
+  const r = V.rig; V.act = true;
+  SFX.brace(V.g.position);
+  if (r.kind === 'h') {
+    if (V.t === 'p') return tween(.3, u => { const e = ease(u); r.arms[0].rotation.x = -1.25 * e; r.arms[0].rotation.z = -.12 + .35 * e; r.elbows[0].rotation.x = -.15 - .9 * e; r.body.position.z = -.04 * e; });
+    if (V.t === 'b') return tween(.3, u => { const e = ease(u); r.arms[1].rotation.x = -1.2 * e; r.arms[0].rotation.x = -1.1 * e; r.s = PI / 2 * e * .9; r.body.position.z = -.03 * e; applyH(r); });
+    return tween(.3, u => { const e = ease(u); r.arms[1].rotation.x = -1.7 * e; r.elbows[1].rotation.x = -.15 - .6 * e; r.body.position.z = -.03 * e; applyH(r); });
+  }
+  if (r.kind === 'n') { SFX.whinny(V.g.position); return tween(.35, u => { const s = Math.sin(u * PI); r.tilt.rotation.x = -.3 * s; r.head.rotation.x = -.4 * s; r.legs[2].rotation.x = -.6 * s; r.knees[2].rotation.x = .9 * s; }); }
+  return tween(.35, u => { r.top.rotation.z = Math.sin(u * 50) * .02; r.boost = -.5 * Math.sin(u * PI); });
+}
+
+// el arma sale volando y queda en el piso
+function dropWeapon(V, ux, uz) {
+  const r = V.rig;
+  if (r.kind !== 'h' || !r.w.parent) return null;
+  const w = r.w; S.attach(w);
+  const p0 = w.position.clone(), rx = w.rotation.x;
+  tween(.6, u => { w.position.set(p0.x + ux * .35 * u, Math.max(.03, p0.y + 1.2 * u - 2.6 * u * u), p0.z + uz * .35 * u); w.rotation.x = rx + u * 2.2; w.rotation.z = u * 1.4; })
+    .then(() => SFX.brace(w.position));
+  return w;
+}
+
+// la torre se desarma: almenas que vuelan, cuerpo que se hunde entre polvo
+async function crumble(V, ux, uz) {
+  const r = V.rig, g = V.g, flying = [];
+  SFX.crumble(g.position);
+  for (const b of r.blocks) { S.attach(b); flying.push({ b, vx: rnd(-.8, .8) + ux * 1.2, vy: rnd(1, 2), vz: rnd(-.8, .8) + uz * 1.2, sp: rnd(-6, 6), x0: b.position.x, y0: b.position.y, z0: b.position.z, r0: b.rotation.x }); }
+  burst({ x: g.position.x, y: .1, z: g.position.z }, 0x7a6a5c, 50, 1.6, 1.4, 3, 1.2);
+  const y0 = g.position.y, s0 = g.scale.x;
+  await tween(1, u => {
+    g.position.y = y0 - .8 * ease(u); g.rotation.z = Math.sin(u * 40) * .04 * (1 - u); r.boost = -u;
+    const t = u;
+    for (const f of flying) { const k = Math.min(t, .55); f.b.position.x = f.x0 + f.vx * k; f.b.position.z = f.z0 + f.vz * k; f.b.position.y = Math.max(.04, f.y0 + f.vy * t - 4 * t * t); f.b.rotation.x = f.r0 + f.sp * k; f.b.rotation.z = f.sp * k * .7; }
+    if (Math.random() < .5) emit(g.position.x + rnd(-.3, .3), .05, g.position.z + rnd(-.3, .3), rnd(-.4, .4), rnd(.3, .9), rnd(-.4, .4), 1, 0x6a5a4c, .3);
+  });
+  g.scale.setScalar(s0);
+  await wait(.6);
+  await tween(.5, u => flying.forEach(f => f.b.position.y = .04 - .2 * u));
+  flying.forEach(f => S.remove(f.b));
+  despawn(V);
+}
 
 async function die(V, kind, from, col) {
   const g = V.g, dx = g.position.x - from.x, dz = g.position.z - from.z, d = Math.hypot(dx, dz) || 1;
   const ux = dx / d, uz = dz / d, x0 = g.position.x, z0 = g.position.z, s0 = g.scale.x;
+  if (V.t === 'r' && kind !== 'dissolve') return crumble(V, ux, uz);
+  if (V.t === 'n' && (kind === 'fall' || kind === 'slump')) kind = 'side';
+  const weapon = kind === 'dissolve' ? null : dropWeapon(V, ux, uz);
   if (kind === 'fall') {           // cae de espaldas
     await tween(.55, u => { const e = ease(u); g.rotation.x = -1.45 * e; g.position.x = x0 + ux * .25 * e; g.position.z = z0 + uz * .25 * e; g.position.y = Math.sin(u * PI) * .08; });
   } else if (kind === 'launch') {  // sale despedida
     await tween(.75, u => { const t = u * .75; g.position.x = x0 + ux * 2 * t; g.position.z = z0 + uz * 2 * t; g.position.y = Math.max(0, 3.4 * t - 5.2 * t * t); g.rotation.x = -u * 5.5; });
     g.rotation.x = -PI / 2;
   } else if (kind === 'dissolve') { // se deshace en chispas
+    SFX.dissolve(g.position);
     await tween(.9, u => {
       g.scale.setScalar(s0 * (1 - u)); g.position.y = u * .35;
       for (let k = 0; k < 2; k++) emit(x0 + rnd(-.15, .15), rnd(.1, .7), z0 + rnd(-.15, .15), rnd(-.2, .2), rnd(.5, 1.2), rnd(-.2, .2), rnd(.6, 1.1), col, -.2);
@@ -2395,54 +2556,68 @@ async function die(V, kind, from, col) {
   } else if (kind === 'spin') {    // gira y cae de costado
     const r0 = g.rotation.y;
     await tween(.7, u => { const e = ease(u); g.rotation.y = r0 + e * PI * 3; g.rotation.z = e * 1.45; g.position.y = Math.sin(u * PI) * .15; });
+  } else if (kind === 'side') {    // caballo: cae de costado pataleando
+    const r = V.rig;
+    await tween(.7, u => { const e = ease(u); g.rotation.z = 1.5 * e; g.position.y = Math.sin(u * PI) * .06; r.legs.forEach((l, i) => l.rotation.x = Math.sin(u * 25 + i) * .5 * (1 - u)); });
   } else {                         // slump: se dobla y cae hacia adelante
-    await tween(.3, u => { g.position.y = -.05 * u; g.rotation.x = .2 * u; });
+    const r = V.rig;
+    await tween(.3, u => { g.position.y = -.05 * u; g.rotation.x = .2 * u; if (r.kind === 'h') { r.knees[0].rotation.x = r.knees[1].rotation.x = .9 * u; r.legs[0].rotation.x = r.legs[1].rotation.x = -.5 * u; } });
     await tween(.4, u => { g.rotation.x = .2 + 1.25 * ease(u); });
   }
+  SFX.thud(g.position);
   burst({ x: g.position.x, y: .03, z: g.position.z }, 0x5a4a3c, 16, .9, .5, 2, .6);
   await wait(.35);
   const y0 = g.position.y, s1 = g.scale.x;
-  await tween(.6, u => { g.position.y = y0 - .5 * u; g.scale.setScalar(s1 * (1 - .5 * u)); });
+  await tween(.6, u => { g.position.y = y0 - .5 * u; g.scale.setScalar(s1 * (1 - .5 * u)); if (weapon) weapon.position.y = .03 - .3 * u; });
+  if (weapon) S.remove(weapon);
   despawn(V);
 }
 
 const ATT = {
   p: { reach: .62, victim: 'fall', async strike(P, V, hit) { // lancero: estocada
-    const r = P.rig; let h = 0;
+    const r = P.rig; let h = 0, sw = 0;
     await tween(.8, u => {
       const a = seg(u, 0, .3), b = seg(u, .3, .42), c = seg(u, .58, 1);
       r.s = PI / 2 * ease(a) * (1 - ease(c));
       const ax = u < .3 ? .45 * ease(a) : u < .42 ? lerp(.45, -1.35, ease(b)) : u < .58 ? -1.35 : lerp(-1.35, 0, ease(c));
       r.arms[1].rotation.x = ax; r.arms[0].rotation.x = -ax * .3;
+      r.elbows[1].rotation.x = u < .3 ? -.15 - .9 * ease(a) : u < .42 ? lerp(-1.05, 0, ease(b)) : u < .58 ? 0 : lerp(0, -.15, c);
       const bz = u < .3 ? -.04 * ease(a) : u < .42 ? lerp(-.04, .12, ease(b)) : u < .58 ? .12 : lerp(.12, 0, ease(c));
-      r.body.position.z = bz; r.legs[0].rotation.x = -bz * 3; r.legs[1].rotation.x = bz * 2.5;
+      r.body.position.z = bz; r.legs[0].rotation.x = -bz * 3; r.legs[1].rotation.x = bz * 2.5; r.knees[1].rotation.x = bz * 3;
       applyH(r);
-      if (!h && u >= .42) { h = 1; hit(); const c2 = chest(V); burst(c2, 0xe0d6c4, 16, .9, 1.2, 5, .4); flash(c2, 0xffc890, 1.6); }
+      if (!sw && u >= .3) { sw = 1; SFX.whoosh(P.g.position); }
+      if (!h && u >= .42) { h = 1; hit(); const c2 = chest(V); burst(c2, 0xe0d6c4, 16, .9, 1.2, 5, .4); flash(c2, 0xffc890, 1.6); SFX.stab(c2); if (V.t !== 'n' && V.t !== 'r') SFX.clang(c2, false); }
     });
   } },
   n: { reach: .66, victim: 'launch', async strike(P, V, hit) { // caballo: se encabrita y patea
     const r = P.rig; let h = 0;
+    SFX.whinny(P.g.position);
     await tween(1, u => {
       const a = seg(u, 0, .42), b = seg(u, .42, .52), c = seg(u, .6, 1);
       r.tilt.rotation.x = u < .42 ? -.75 * ease(a) : u < .52 ? lerp(-.75, 0, ease(b)) : 0;
       const kick = u < .42 ? -1.2 * ease(a) + Math.sin(u * 40) * .35 * a : u < .52 ? lerp(-1.2, 0, b) : 0;
       r.legs[2].rotation.x = kick; r.legs[3].rotation.x = kick + Math.sin(u * 40 + 1) * .2 * a;
-      r.neck.rotation.x = .35 * a * (1 - c);
-      if (!h && u >= .5) { h = 1; hit(); const p = chest(V); burst({ x: p.x, y: .05, z: p.z }, 0x6a5848, 30, 1.6, 1.2, 4, .8); flash(p, 0xffb070, 1.4); CAM.shake = .06; }
+      r.knees[2].rotation.x = r.knees[3].rotation.x = Math.max(0, -kick) * .8;
+      r.neck.rotation.x = .35 * a * (1 - c); r.head.rotation.x = -.3 * a * (1 - c);
+      r.tail.rotation.x = .5 + .7 * a * (1 - c);
+      if (!h && u >= .5) { h = 1; hit(); const p = chest(V); burst({ x: p.x, y: .05, z: p.z }, 0x6a5848, 30, 1.6, 1.2, 4, .8); flash(p, 0xffb070, 1.4); CAM.shake = .06; SFX.thud(p); SFX.hoof(p); }
     });
   } },
   b: { ranged: true, victim: 'dissolve', async strike(P, V, hit) { // monje: orbe de luz
     const r = P.rig, col = H[P.side].fire;
+    SFX.orbCharge(P.g.position);
     const up = tween(1.25, u => {
       const a = seg(u, 0, .32), c = seg(u, .62, 1);
-      r.arms[1].rotation.x = -2.6 * ease(a) * (1 - ease(c)); r.arms[0].rotation.x = .3 * a * (1 - c);
+      r.arms[1].rotation.x = -2.6 * ease(a) * (1 - ease(c)); r.elbows[1].rotation.x = -.15 + .15 * a * (1 - c);
+      r.arms[0].rotation.x = .3 * a * (1 - c);
       r.s = 0; applyH(r);
       r.orb.scale.setScalar(1 + 1.3 * a * (1 - c) + Math.sin(u * 30) * .1 * a);
     });
     await wait(.42);
     const o = r.orb.getWorldPosition(new T.Vector3());
+    SFX.orbFly(o);
     await shoot(o, chest(V), .38, .15, col, 1.1);
-    hit(); flash(chest(V), col, 4); burst(chest(V), col, 40, 1.5, 1.8, 2, .9);
+    hit(); flash(chest(V), col, 4); burst(chest(V), col, 40, 1.5, 1.8, 2, .9); SFX.orbHit(chest(V));
     await up;
   } },
   r: { ranged: true, victim: 'launch', async strike(P, V, hit) { // torre: bola de fuego
@@ -2450,39 +2625,46 @@ const ATT = {
     tween(.45, u => { const s = Math.sin(u * PI); r.top.scale.set(1 + .06 * s, 1 - .12 * s, 1 + .06 * s); r.top.position.z = -.1 * s; r.boost = 1.5 * s; });
     await wait(.12);
     const o = r.flame.getWorldPosition(new T.Vector3());
-    burst(o, col, 14, .6, 1.2, 3, .4);
+    burst(o, col, 14, .6, 1.2, 3, .4); SFX.fireLaunch(o);
     await shoot(o, chest(V), .62, 1.5, col, 1.7);
     hit();
     const c = chest(V);
-    burst(c, col, 70, 2.4, 2.6, 5, 1); burst(c, 0xffe0a0, 26, 1.2, 1.5, 3, .5); flash(c, col, 7); CAM.shake = .2;
+    burst(c, col, 70, 2.4, 2.6, 5, 1); burst(c, 0xffe0a0, 26, 1.2, 1.5, 3, .5); flash(c, col, 7); CAM.shake = .2; SFX.boom(c);
   } },
   q: { reach: .46, victim: 'spin', async strike(P, V, hit) { // dama: barrido giratorio
-    const r = P.rig, g = P.g, r0 = g.rotation.y; let h = 0;
+    const r = P.rig, g = P.g, r0 = g.rotation.y; let h = 0, sw = 0;
     await tween(.9, u => {
       const a = seg(u, 0, .2), b = seg(u, .2, .62), c = seg(u, .72, 1);
-      r.arms[1].rotation.z = lerp(.12, 1.45, ease(a) * (1 - ease(c)));
+      r.arms[1].rotation.z = lerp(.12, 1.45, ease(a) * (1 - ease(c))); r.elbows[1].rotation.x = -.15 * (1 - a) ;
       r.arms[0].rotation.z = -.12 - .5 * a * (1 - c);
       g.rotation.y = r0 + 2 * PI * ease(b);
+      if (r.cape) r.cape.rotation.x = -.7 * Math.sin(b * PI);
       r.legs[0].rotation.x = .3 * Math.sin(b * PI); r.legs[1].rotation.x = -.3 * Math.sin(b * PI);
-      if (!h && u >= .46) { h = 1; hit(); const p = chest(V); burst(p, 0xe8eef5, 24, 1.4, 1, 5, .35); flash(p, 0xffffff, 2); }
+      if (!sw && u >= .25) { sw = 1; SFX.whoosh(g.position); }
+      if (!h && u >= .46) { h = 1; hit(); const p = chest(V); burst(p, 0xe8eef5, 24, 1.4, 1, 5, .35); flash(p, 0xffffff, 2); SFX.clang(p, false); }
     });
     g.rotation.y = r0;
   } },
   k: { reach: .46, victim: 'slump', async strike(P, V, hit) { // rey: tajo desde arriba
-    const r = P.rig; let h = 0;
+    const r = P.rig; let h = 0, sw = 0;
     await tween(1, u => {
       const a = seg(u, 0, .42), b = seg(u, .46, .58), c = seg(u, .72, 1);
       const ax = u < .46 ? -2.9 * ease(a) : u < .58 ? lerp(-2.9, -.7, ease(b)) : lerp(-.7, 0, ease(c));
       r.arms[1].rotation.x = ax; r.arms[0].rotation.x = ax * .85;
+      r.elbows[1].rotation.x = r.elbows[0].rotation.x = -.15 - .4 * a * (1 - b);
       r.body.position.z = u < .46 ? -.03 * a : u < .58 ? .07 * b : .07 * (1 - c);
-      r.legs[0].rotation.x = -r.body.position.z * 4;
-      if (!h && u >= .56) { h = 1; hit(); const p = chest(V); burst(p, 0xffd27a, 30, 1.2, 1.6, 5, .45); flash(p, 0xffd27a, 2.6); CAM.shake = .08; }
+      r.body.rotation.x = u < .46 ? -.08 * a : u < .58 ? lerp(-.08, .15, b) : .15 * (1 - c);
+      r.legs[0].rotation.x = -r.body.position.z * 4; r.knees[1].rotation.x = r.body.position.z * 5;
+      if (r.cape) r.cape.rotation.x = -.3 * b * (1 - c);
+      if (!sw && u >= .46) { sw = 1; SFX.whoosh(P.g.position); }
+      if (!h && u >= .56) { h = 1; hit(); const p = chest(V); burst(p, 0xffd27a, 30, 1.2, 1.6, 5, .45); flash(p, 0xffd27a, 2.6); CAM.shake = .08; SFX.clang(p, true); }
     });
   } }
 };
 
 async function capture(P, V, to, zoom = 1.7) {
   const A = ATT[P.t], [tx, tz] = sqPos(to), vp = V.g.position;
+  P.act = true;
   if (CAM.cinematic) {
     CAM.focus.set((P.g.position.x + vp.x) / 2, 0, (P.g.position.z + vp.z) / 2);
     CAM.combat = Math.max(1, Math.min(zoom, 9 / (2 + Math.hypot(P.g.position.x - vp.x, P.g.position.z - vp.z))));
@@ -2491,16 +2673,19 @@ async function capture(P, V, to, zoom = 1.7) {
     const dx = vp.x - P.g.position.x, dz = vp.z - P.g.position.z, d = Math.hypot(dx, dz);
     if (d > A.reach + .03) await travel(P, vp.x - dx / d * A.reach, vp.z - dz / d * A.reach);
   }
+  V.act = true;
   await Promise.all([
     turnTo(P, faceAng(vp.x - P.g.position.x, vp.z - P.g.position.z), .18),
     turnTo(V, faceAng(P.g.position.x - vp.x, P.g.position.z - vp.z), .25)
   ]);
+  brace(V);
   let death = Promise.resolve();
   await A.strike(P, V, () => { death = die(V, A.victim, P.g.position.clone(), H[P.side].fire); });
   rest(P);
   await wait(.3);
   await travel(P, tx, tz);
   await turnTo(P, P.face, .25);
+  P.act = false;
   await death;
   CAM.focus.set(0, 0, 0); CAM.combat = 1;
 }
@@ -2590,7 +2775,7 @@ async function animateMove(res) {
   if (res.flags.includes('e')) vsq = res.to[0] + res.from[1];
   const V = res.captured ? board[vsq] : null;
   UI.onMoveStart(res);
-  if (UI.classic || !P) { rebuild(); return; } // vista 2D: sin escenas
+  if (UI.classic || !P) { SFX.move(); if (res.captured) SFX.thud(); rebuild(); if (game.in_check()) SFX.check(); return; } // vista 2D: sin escenas
   const jobs = [V ? capture(P, V, res.to) : quiet(P, res.to)];
   if (res.flags.includes('k') || res.flags.includes('q')) { // enroque: la torre acompaña
     const rk = res.color === 'w' ? '1' : '8', rf = res.flags.includes('k') ? ['h', 'f'] : ['a', 'd'], RP = board[rf[0] + rk];
@@ -2602,8 +2787,9 @@ async function animateMove(res) {
   if (res.promotion) {
     despawn(P);
     const Q = spawn(res.promotion, P.side, res.to), p = chest(Q);
-    flash(p, 0xffe2a0, 4); burst(p, 0xffe2a0, 40, 1, 2, 2, .9);
+    flash(p, 0xffe2a0, 4); burst(p, 0xffe2a0, 40, 1, 2, 2, .9); SFX.promote();
   }
+  if (game.in_check() && !game.in_checkmate()) SFX.check();
   UI.refresh();
 }
 
@@ -2624,7 +2810,7 @@ function humanMove(mv) {
 async function next() {
   if (M.busy) return;
   if (M.pending) { const f = M.pending; M.pending = null; M.busy = true; try { await f(); } finally { M.busy = false; } return next(); }
-  if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); UI.gameOver(oc); } }
+  if (!M.over) { const oc = outcome(); if (oc) { M.over = oc; game.header('Result', oc.res); save(); if (!oc.winner) SFX.draw(); else SFX.end(M.mode !== 'ai' || oc.winner === M.human); UI.gameOver(oc); } }
   if (M.over) {
     if (M.mode === 'watch') { M.busy = true; await wait(4); M.busy = false; if (M.mode === 'watch' && M.over) newGame({ mode: 'watch' }); return next(); }
     return;
@@ -2769,13 +2955,14 @@ const UI = {
     if (cand.length) {
       const from = cand[0].from;
       this.clearSel();
+      SFX.move();
       if (cand.some(x => x.promotion)) askPromo().then(p => { if (p) humanMove({ from, to: sq, promotion: p }); else this.refresh(); });
       else humanMove(cand[0]);
       return;
     }
     const pc = game.get(sq);
-    if (pc && pc.color === game.turn() && this.sel !== sq) { this.sel = sq; this.legal = game.moves({ square: sq, verbose: true }); this.showSel(); }
-    else { this.clearSel(); this.status(); }
+    if (pc && pc.color === game.turn() && this.sel !== sq) { this.sel = sq; this.legal = game.moves({ square: sq, verbose: true }); this.showSel(); SFX.select(); }
+    else { if (this.sel) SFX.deselect(); this.clearSel(); this.status(); }
   },
 
   gameOver(oc) {
@@ -2830,6 +3017,9 @@ function bindOpts(id, key, after) {
 const applyCfg = () => { Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
 bindOpts('optMode', 'mode', applyCfg); bindOpts('optSide', 'side'); bindOpts('optTc', 'tc');
 bindOpts('optSpeed', 'speed', applyCfg); bindOpts('optCine', 'cine', applyCfg);
+cfg.snd = store.get('sound', true) ? 1 : 0;
+bindOpts('optSnd', 'snd', () => setSound(!!cfg.snd));
+const toggleSound = () => { setSound(!AU.on); cfg.snd = AU.on ? 1 : 0; store.set('cfg', cfg); $('optSnd').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(cfg.snd)))); UI.setStatus(AU.on ? 'Sonido activado' : 'Silencio', ''); setTimeout(() => UI.status(), 1200); };
 
 function openMenu() { $('bResume').hidden = !store.get('save', null); openModal('menu'); }
 $('bMenu').addEventListener('click', openMenu);
@@ -2882,7 +3072,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'q') rotate(-1); else if (k === 'e') rotate(1);
   else if (k === 'f') rotate(2); else if (k === 'z') undo();
-  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand();
+  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand(); else if (k === 'm') toggleSound();
   else if (k === '+' || k === '=') zoom(1.15); else if (k === '-') zoom(1 / 1.15);
   else if (k === ' ') { e.preventDefault(); skip(); }
   else return;
@@ -2914,6 +3104,104 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
 
+// ===== 80-audio.js =====
+// 80-audio — sonido 100% sintetizado con WebAudio (sin archivos)
+// Se habilita con el primer gesto del usuario (política de autoplay de los navegadores).
+const AU = { ctx: null, out: null, noise: null, on: store.get('sound', true), vol: .75, crackle: 0 };
+
+function auInit() {
+  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const c = AU.ctx = new AC();
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.ratio.value = 6;
+  AU.out = c.createGain(); AU.out.gain.value = AU.on ? AU.vol : 0;
+  AU.out.connect(comp).connect(c.destination);
+  const len = c.sampleRate;
+  AU.noise = c.createBuffer(1, len, c.sampleRate);
+  const d = AU.noise.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+}
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, auInit, { passive: true }));
+
+function setSound(on) { AU.on = on; store.set('sound', on); if (AU.out) AU.out.gain.setTargetAtTime(on ? AU.vol : 0, AU.ctx.currentTime, .05); }
+
+const live = () => AU.ctx && AU.on && AU.ctx.state === 'running';
+const panOf = p => { if (!p) return 0; const v = new T.Vector3(p.x, p.y || 0, p.z).project(cam); return clamp(v.x * .7, -.9, .9); };
+function chain(node, gain, pan, at) {
+  const c = AU.ctx, g = c.createGain(), pn = c.createStereoPanner ? c.createStereoPanner() : null;
+  g.gain.value = 0;
+  node.connect(g);
+  if (pn) { pn.pan.value = pan; g.connect(pn).connect(AU.out); } else g.connect(AU.out);
+  return g;
+}
+// ruido filtrado con envolvente
+function nz({ dur = .15, f = 1000, f2, q = 1, type = 'bandpass', gain = .3, atk = .003, delay = 0, pan = 0 }) {
+  if (!live()) return;
+  const c = AU.ctx, t = c.currentTime + delay, src = c.createBufferSource(), fl = c.createBiquadFilter();
+  src.buffer = AU.noise; src.loop = true;
+  fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t);
+  if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  src.connect(fl);
+  const g = chain(fl, gain, pan);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + atk); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  src.start(t, Math.random() * .5); src.stop(t + dur + .05);
+}
+// tono con barrido y envolvente
+function tn({ f = 440, f2, dur = .2, type = 'sine', gain = .2, atk = .005, delay = 0, pan = 0, vib = 0 }) {
+  if (!live()) return;
+  const c = AU.ctx, t = c.currentTime + delay, o = c.createOscillator();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  if (vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 7; lg.gain.value = vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + .05); }
+  const g = chain(o, gain, pan);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + atk); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.start(t); o.stop(t + dur + .05);
+}
+
+const SFX = {
+  step: p => nz({ dur: .07, f: rnd(500, 750), q: 1.2, gain: .12, pan: panOf(p) }),
+  hoof: p => { const pan = panOf(p); nz({ dur: .06, f: 1400, q: 3, gain: .14, pan }); tn({ f: 180, f2: 90, dur: .06, gain: .1, pan }); },
+  roll: (p, dur) => { const pan = panOf(p); nz({ dur, f: 140, q: .8, type: 'lowpass', gain: .22, atk: .08, pan }); nz({ dur, f: 420, q: 6, gain: .05, atk: .1, pan }); },
+  whoosh: p => nz({ dur: .22, f: 300, f2: 2200, q: 1.5, gain: .16, atk: .06, pan: panOf(p) }),
+  stab: p => { const pan = panOf(p); nz({ dur: .1, f: 900, q: 2, gain: .25, pan }); tn({ f: 160, f2: 70, dur: .12, gain: .25, pan }); },
+  clang: (p, heavy) => {
+    const pan = panOf(p), b = heavy ? 380 : 520;
+    [1, 2.76, 5.4, 8.9].forEach((k, i) => tn({ f: b * k, dur: heavy ? .9 : .6, type: 'triangle', gain: .09 / (i + 1), atk: .002, pan }));
+    nz({ dur: .05, f: 4000, q: 1, gain: .2, pan });
+    if (heavy) tn({ f: 110, f2: 50, dur: .25, gain: .3, pan });
+  },
+  thud: p => { const pan = panOf(p); tn({ f: 120, f2: 45, dur: .25, gain: .32, pan }); nz({ dur: .18, f: 300, type: 'lowpass', gain: .18, pan }); },
+  orbCharge: p => tn({ f: 300, f2: 1200, dur: .5, type: 'sine', gain: .1, atk: .3, pan: panOf(p), vib: 18 }),
+  orbFly: p => nz({ dur: .38, f: 2500, f2: 5000, q: 4, gain: .08, atk: .05, pan: panOf(p) }),
+  orbHit: p => { const pan = panOf(p); [880, 1320, 1760, 2640].forEach((f, i) => tn({ f, dur: .9 - i * .15, gain: .07, delay: i * .03, pan })); nz({ dur: .5, f: 6000, q: 2, gain: .06, pan }); },
+  fireLaunch: p => { const pan = panOf(p); tn({ f: 90, f2: 40, dur: .3, gain: .35, pan }); nz({ dur: .5, f: 600, f2: 200, q: .7, gain: .2, atk: .02, pan }); },
+  boom: p => { const pan = panOf(p); tn({ f: 70, f2: 28, dur: .9, gain: .5, pan }); nz({ dur: 1.1, f: 1800, f2: 120, type: 'lowpass', q: .5, gain: .45, pan }); nz({ dur: .25, f: 3000, q: .7, gain: .15, delay: .02, pan }); },
+  crumble: p => { const pan = panOf(p); for (let i = 0; i < 9; i++) nz({ dur: .12, f: rnd(250, 900), q: 2, gain: .16, delay: i * rnd(.05, .11), pan }); tn({ f: 60, f2: 30, dur: .9, gain: .3, pan }); },
+  dissolve: p => { const pan = panOf(p); for (let i = 0; i < 6; i++) tn({ f: rnd(1500, 3200), dur: .25, gain: .04, delay: i * .08, pan }); },
+  whinny: p => tn({ f: 520, f2: 760, dur: .55, type: 'sawtooth', gain: .05, atk: .04, pan: panOf(p), vib: 40 }),
+  brace: p => tn({ f: 900, dur: .15, type: 'triangle', gain: .06, pan: panOf(p) }),
+  select: () => { tn({ f: 660, dur: .06, type: 'square', gain: .03 }); },
+  deselect: () => tn({ f: 440, dur: .05, type: 'square', gain: .02 }),
+  move: () => tn({ f: 520, f2: 780, dur: .09, type: 'triangle', gain: .05 }),
+  check: () => { tn({ f: 1046, dur: 1.2, type: 'sine', gain: .12 }); tn({ f: 1568, dur: 1, type: 'sine', gain: .06, delay: .01 }); },
+  promote: () => [523, 659, 784, 1046].forEach((f, i) => tn({ f, dur: .4, type: 'triangle', gain: .08, delay: i * .07 })),
+  end: win => (win ? [523, 659, 784] : [392, 466, 587]).forEach((f, i) => tn({ f, dur: 1.4, type: 'triangle', gain: .09, delay: i * .12 })),
+  draw: () => [440, 554].forEach((f, i) => tn({ f, dur: 1, type: 'triangle', gain: .08, delay: i * .12 }))
+};
+
+// fuego ambiente: chasquidos al azar cerca de las hogueras
+function auTick(raw) {
+  if (!live() || REDUCE) return;
+  AU.crackle -= raw;
+  if (AU.crackle <= 0) {
+    AU.crackle = rnd(.05, .35);
+    const side = Math.random() < .5 ? -4.85 : 4.85;
+    nz({ dur: rnd(.01, .03), f: rnd(2000, 6000), q: 3, type: 'highpass', gain: rnd(.01, .035), pan: panOf({ x: side, z: side }) });
+  }
+}
+
 // ===== 90-main.js =====
 // 90-main — loop, cámara, luces y arranque
 const wp = new T.Vector3();
@@ -2930,17 +3218,19 @@ function frame(now) {
   const a = CAM.ang + (M.mode === 'watch' && !REDUCE && !UI.classic ? Math.sin(time * .15) * .1 : 0);
   const kf = 1 - Math.exp(-raw * 3);
   CAM.fc.lerp(CAM.focus, kf);
-  cam.zoom += (CAM.userZoom * CAM.combat - cam.zoom) * kf;
-  cam.updateProjectionMatrix();
+  CAM.z += (CAM.userZoom * CAM.combat - CAM.z) * kf;
+  applyZoom();
   const sh = CAM.shake;
   cam.position.set(CAM.fc.x + Math.sin(a) * 14 + rnd(-sh, sh), 11 + rnd(-sh, sh), CAM.fc.z + Math.cos(a) * 14);
-  cam.lookAt(CAM.fc.x, -.75 + Math.min(.6, (cam.zoom - 1) * .5), CAM.fc.z);
+  cam.lookAt(CAM.fc.x, -.75 + Math.min(.6, (CAM.z - 1) * .5), CAM.fc.z);
   CAM.shake *= Math.exp(-raw * 8);
   focusL.position.set(CAM.fc.x + 1.2, 2.2, CAM.fc.z + 1.2);
-  focusL.intensity = Math.max(0, CAM.combat - 1) * .55;
+  focusL.intensity = Math.min(.45, Math.max(0, CAM.combat - 1) * .3);
 
   stepTweens(raw);
   updateFx(raw);
+  auTick(raw);
+  for (const P of pieces) idle(P, time);
 
   // fuego: hogueras y braseros de torres (pool fijo de 4 luces)
   const fl = i => REDUCE ? 1 : .82 + .18 * Math.sin(time * 13 + i * 2.1) * Math.sin(time * 7.3 + i);

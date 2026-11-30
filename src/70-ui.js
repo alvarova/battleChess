@@ -89,13 +89,14 @@ const UI = {
     if (cand.length) {
       const from = cand[0].from;
       this.clearSel();
+      SFX.move();
       if (cand.some(x => x.promotion)) askPromo().then(p => { if (p) humanMove({ from, to: sq, promotion: p }); else this.refresh(); });
       else humanMove(cand[0]);
       return;
     }
     const pc = game.get(sq);
-    if (pc && pc.color === game.turn() && this.sel !== sq) { this.sel = sq; this.legal = game.moves({ square: sq, verbose: true }); this.showSel(); }
-    else { this.clearSel(); this.status(); }
+    if (pc && pc.color === game.turn() && this.sel !== sq) { this.sel = sq; this.legal = game.moves({ square: sq, verbose: true }); this.showSel(); SFX.select(); }
+    else { if (this.sel) SFX.deselect(); this.clearSel(); this.status(); }
   },
 
   gameOver(oc) {
@@ -150,6 +151,9 @@ function bindOpts(id, key, after) {
 const applyCfg = () => { Tw.speed = REDUCE ? Math.max(2, cfg.speed) : cfg.speed; CAM.cinematic = !!cfg.cine && !REDUCE; $('optSide').style.display = cfg.mode === 'ai' ? '' : 'none'; };
 bindOpts('optMode', 'mode', applyCfg); bindOpts('optSide', 'side'); bindOpts('optTc', 'tc');
 bindOpts('optSpeed', 'speed', applyCfg); bindOpts('optCine', 'cine', applyCfg);
+cfg.snd = store.get('sound', true) ? 1 : 0;
+bindOpts('optSnd', 'snd', () => setSound(!!cfg.snd));
+const toggleSound = () => { setSound(!AU.on); cfg.snd = AU.on ? 1 : 0; store.set('cfg', cfg); $('optSnd').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(cfg.snd)))); UI.setStatus(AU.on ? 'Sonido activado' : 'Silencio', ''); setTimeout(() => UI.status(), 1200); };
 
 function openMenu() { $('bResume').hidden = !store.get('save', null); openModal('menu'); }
 $('bMenu').addEventListener('click', openMenu);
@@ -202,7 +206,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'q') rotate(-1); else if (k === 'e') rotate(1);
   else if (k === 'f') rotate(2); else if (k === 'z') undo();
-  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand();
+  else if (k === 't') toggle2d(); else if (k === 'c') takeCommand(); else if (k === 'm') toggleSound();
   else if (k === '+' || k === '=') zoom(1.15); else if (k === '-') zoom(1 / 1.15);
   else if (k === ' ') { e.preventDefault(); skip(); }
   else return;
